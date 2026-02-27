@@ -1,3 +1,5 @@
+'use client';
+
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -6,6 +8,8 @@
 import React, { ReactNode, useState, useMemo, useEffect, useRef } from 'react';
 import { fromTemplate, toTemplate } from './adapters/subjectiveTemplateAdapter';
 import type { SubjectiveTemplate } from './adapters/subjectiveTemplateAdapter';
+import type { Appointment, Patient, ViewState, DashboardMode, CalendarView, NoteType } from './types';
+import { getAppointments, getPatients } from './api';
 import { 
   LayoutDashboard, 
   Calendar as CalendarIcon, 
@@ -53,34 +57,6 @@ import {
   isToday
 } from 'date-fns';
 
-type Appointment = {
-  id: string;
-  patientName: string;
-  time: string; // Format: "HH:mm AM/PM"
-  date: string; // Format: "YYYY-MM-DD"
-  type: 'New Patient' | 'Follow-up' | 'Re-evaluation' | 'Discharge';
-};
-
-const MOCK_APPOINTMENTS: Appointment[] = [
-  { id: '1', patientName: 'Elena Rodriguez', time: '09:00 AM', date: '2026-02-26', type: 'Follow-up' },
-  { id: '2', patientName: 'Marcus Chen', time: '10:30 AM', date: '2026-02-26', type: 'New Patient' },
-  { id: '3', patientName: 'Sarah Jenkins', time: '11:15 AM', date: '2026-02-26', type: 'Follow-up' },
-  { id: '4', patientName: 'Robert Wilson', time: '01:45 PM', date: '2026-02-26', type: 'Follow-up' },
-  { id: '5', patientName: 'David Kim', time: '02:00 PM', date: '2026-02-26', type: 'Re-evaluation' },
-  { id: '6', patientName: 'Amanda Foster', time: '03:30 PM', date: '2026-02-26', type: 'Discharge' },
-  { id: '7', patientName: 'Jennifer Lopez', time: '08:00 AM', date: '2026-02-26', type: 'New Patient' },
-  { id: '8', patientName: 'Michael Brown', time: '09:30 AM', date: '2026-02-26', type: 'Re-evaluation' },
-  { id: '9', patientName: 'Patricia Davis', time: '11:00 AM', date: '2026-02-26', type: 'Discharge' },
-  { id: '10', patientName: 'Thomas Anderson', time: '12:30 PM', date: '2026-02-26', type: 'Follow-up' },
-  { id: '11', patientName: 'Elena Rodriguez', time: '02:00 PM', date: '2026-02-27', type: 'Follow-up' },
-  { id: '12', patientName: 'Marcus Chen', time: '09:00 AM', date: '2026-02-27', type: 'New Patient' },
-  { id: '13', patientName: 'Sarah Jenkins', time: '10:30 AM', date: '2026-02-27', type: 'Follow-up' },
-  { id: '14', patientName: 'Robert Wilson', time: '11:15 AM', date: '2026-02-27', type: 'Re-evaluation' },
-  { id: '15', patientName: 'David Kim', time: '12:45 PM', date: '2026-02-27', type: 'Follow-up' },
-  { id: '16', patientName: 'Amanda Foster', time: '01:30 PM', date: '2026-02-27', type: 'Discharge' },
-  { id: '17', patientName: 'Jennifer Lopez', time: '03:00 PM', date: '2026-02-27', type: 'Follow-up' },
-  { id: '18', patientName: 'Michael Brown', time: '09:30 AM', date: '2026-02-28', type: 'Follow-up' },
-];
 
 function getAppointmentActionLabel(type: Appointment['type']): string {
   switch (type) {
@@ -128,33 +104,6 @@ function getAppointmentColorClasses(type: Appointment['type']): { bg: string; bg
   }
 }
 
-type ViewState = 'dashboard' | 'patients' | 'soap' | 'profile';
-type DashboardMode = 'list' | 'calendar';
-type CalendarView = 'day' | 'week' | 'month';
-
-type Patient = {
-  id: string;
-  name: string;
-  age: number;
-  lastVisit: string;
-  status: 'Active' | 'Pending Evaluation';
-  case?: string;
-  insurance?: string;
-  diagnosis?: string;
-};
-
-const MOCK_PATIENTS: Patient[] = [
-  { id: 'p1', name: 'Elena Rodriguez', age: 34, lastVisit: '2026-02-20', status: 'Active', case: 'C-8821', insurance: 'Blue Cross Blue Shield', diagnosis: 'Lumbar Radiculopathy' },
-  { id: 'p2', name: 'Marcus Chen', age: 28, lastVisit: '2026-02-25', status: 'Pending Evaluation', case: 'C-9012', insurance: 'Aetna PPO', diagnosis: 'ACL Post-Op' },
-  { id: 'p3', name: 'Sarah Jenkins', age: 45, lastVisit: '2026-02-15', status: 'Active', case: 'C-7732', insurance: 'UnitedHealthcare', diagnosis: 'Cervical Strain' },
-  { id: 'p4', name: 'Robert Wilson', age: 52, lastVisit: '2026-02-22', status: 'Active', case: 'C-7543', insurance: 'Cigna', diagnosis: 'Rotator Cuff Tear' },
-  { id: 'p5', name: 'David Kim', age: 39, lastVisit: '2026-02-18', status: 'Active', case: 'C-8190', insurance: 'Kaiser', diagnosis: 'Lumbar Stenosis' },
-  { id: 'p6', name: 'Amanda Foster', age: 31, lastVisit: '2026-02-10', status: 'Active', case: 'C-6632', insurance: 'Humana', diagnosis: 'Ankle Sprain' },
-  { id: 'p7', name: 'Jennifer Lopez', age: 41, lastVisit: '2026-02-26', status: 'Pending Evaluation', case: 'C-9015', insurance: 'Blue Cross', diagnosis: 'Lower Back Pain' },
-  { id: 'p8', name: 'Michael Brown', age: 58, lastVisit: '2026-02-12', status: 'Active', case: 'C-7012', insurance: 'Medicare', diagnosis: 'Knee Osteoarthritis' },
-  { id: 'p9', name: 'Patricia Davis', age: 47, lastVisit: '2026-02-05', status: 'Active', case: 'C-5821', insurance: 'UnitedHealthcare', diagnosis: 'Post-Surgical Rehab' },
-  { id: 'p10', name: 'Thomas Anderson', age: 36, lastVisit: '2026-02-24', status: 'Active', case: 'C-8845', insurance: 'Aetna', diagnosis: 'Shoulder Impingement' },
-];
 
 export default function App() {
   const [currentView, setCurrentView] = useState<ViewState>('dashboard');
@@ -162,10 +111,39 @@ export default function App() {
   const [calendarView, setCalendarView] = useState<CalendarView>('month');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
-  const [noteType, setNoteType] = useState<'Daily Note' | 'Initial Eval' | 'Re-eval' | 'Discharge' | null>(null);
+  const [noteType, setNoteType] = useState<NoteType | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [patientSearchQuery, setPatientSearchQuery] = useState('');
   const [dashboardSearchQuery, setDashboardSearchQuery] = useState('');
+
+  // Async data state
+  const [allPatients, setAllPatients] = useState<Patient[]>([]);
+  const [allAppointments, setAllAppointments] = useState<Appointment[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setDataLoading(true);
+      // #region agent log
+      fetch('http://127.0.0.1:7244/ingest/c5c2c8e7-9677-493b-923e-52929f1b1e52',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/App.tsx:128',message:'App load start',data:{href:typeof window!=='undefined'?window.location.href:null},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H4'})}).catch(()=>{});
+      // #endregion agent log
+      const [patients, appointments] = await Promise.all([
+        getPatients(),
+        getAppointments(),
+      ]);
+      if (!cancelled) {
+        // #region agent log
+        fetch('http://127.0.0.1:7244/ingest/c5c2c8e7-9677-493b-923e-52929f1b1e52',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'src/App.tsx:135',message:'App load done',data:{patientsCount:patients.length,appointmentsCount:appointments.length},timestamp:Date.now(),runId:'pre-fix',hypothesisId:'H4'})}).catch(()=>{});
+        // #endregion agent log
+        setAllPatients(patients);
+        setAllAppointments(appointments);
+        setDataLoading(false);
+      }
+    }
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
   // Initial Evaluation form state (used when noteType === 'Initial Eval')
   const [chiefComplaint, setChiefComplaint] = useState('');
@@ -550,17 +528,17 @@ export default function App() {
   }, [selectedPatient?.id, noteType, currentView]);
 
   const filteredPatients = useMemo(() => 
-    MOCK_PATIENTS
+    allPatients
       .filter(p => p.name.toLowerCase().includes(patientSearchQuery.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name)),
-    [patientSearchQuery]
+    [patientSearchQuery, allPatients]
   );
 
   const dashboardFilteredPatients = useMemo(() =>
-    MOCK_PATIENTS
+    allPatients
       .filter(p => p.name.toLowerCase().includes(dashboardSearchQuery.toLowerCase()))
       .sort((a, b) => a.name.localeCompare(b.name)),
-    [dashboardSearchQuery]
+    [dashboardSearchQuery, allPatients]
   );
 
   const handleOpenNote = (patient: Patient, type: 'Daily Note' | 'Initial Eval' | 'Re-eval' | 'Discharge') => {
@@ -573,15 +551,21 @@ export default function App() {
     setCurrentView('dashboard');
   };
 
+  const toNumberOrEmpty = (value: number | string) => {
+    if (value === '') return '';
+    const num = typeof value === 'number' ? value : Number(value);
+    return Number.isNaN(num) ? '' : num;
+  };
+
   const handleAutoPopulateFromIntake = (template: SubjectiveTemplate) => {
     const s = fromTemplate(template);
     if (s.chiefComplaint !== undefined) setChiefComplaint(s.chiefComplaint);
     if (s.primaryPainLocation !== undefined) setPrimaryPainLocation(s.primaryPainLocation);
     if (s.secondaryPainLocations !== undefined) setSecondaryPainLocations(s.secondaryPainLocations);
     if (s.radiationPattern !== undefined) setRadiationPattern(s.radiationPattern);
-    if (s.currentPainIntensity !== undefined) setCurrentPainIntensity(s.currentPainIntensity);
-    if (s.worstPainPastWeek !== undefined) setWorstPainPastWeek(s.worstPainPastWeek);
-    if (s.bestPainPastWeek !== undefined) setBestPainPastWeek(s.bestPainPastWeek);
+    if (s.currentPainIntensity !== undefined) setCurrentPainIntensity(toNumberOrEmpty(s.currentPainIntensity));
+    if (s.worstPainPastWeek !== undefined) setWorstPainPastWeek(toNumberOrEmpty(s.worstPainPastWeek));
+    if (s.bestPainPastWeek !== undefined) setBestPainPastWeek(toNumberOrEmpty(s.bestPainPastWeek));
     if (s.onsetDate !== undefined) setOnsetDate(s.onsetDate);
     if (s.additionalInjuryDetails !== undefined) setAdditionalInjuryDetails(s.additionalInjuryDetails);
     if (s.progression !== undefined) setProgression(s.progression as typeof progression);
@@ -632,7 +616,7 @@ export default function App() {
     if (s.assistiveDevices !== undefined) setAssistiveDevices(s.assistiveDevices);
     if (s.barriersToTherapy !== undefined) setBarriersToTherapy(s.barriersToTherapy);
     if (s.patientTimelineExpectations !== undefined) setPatientTimelineExpectations(s.patientTimelineExpectations);
-    if (s.patientMotivationLevel !== undefined) setPatientMotivationLevel(s.patientMotivationLevel);
+    if (s.patientMotivationLevel !== undefined) setPatientMotivationLevel(toNumberOrEmpty(s.patientMotivationLevel));
     if (s.patientUnderstanding !== undefined) setPatientUnderstanding(s.patientUnderstanding);
     if (s.priorPTExperience !== undefined) setPriorPTExperience(s.priorPTExperience);
     if (s.specialNeedsWorkLetter !== undefined) setSpecialNeedsWorkLetter(s.specialNeedsWorkLetter);
@@ -769,13 +753,13 @@ export default function App() {
   };
 
   const handleAppointmentClick = (apt: Appointment) => {
-    const patient = MOCK_PATIENTS.find(p => p.name === apt.patientName) || MOCK_PATIENTS[0];
-    handleOpenNote(patient, getNoteTypeFromAppointment(apt.type));
+    const patient = allPatients.find(p => p.name === apt.patientName) || allPatients[0];
+    if (patient) handleOpenNote(patient, getNoteTypeFromAppointment(apt.type));
   };
 
   const handleViewProfileFromAppointment = (apt: Appointment) => {
-    const patient = MOCK_PATIENTS.find(p => p.name === apt.patientName) || MOCK_PATIENTS[0];
-    handleViewProfile(patient);
+    const patient = allPatients.find(p => p.name === apt.patientName) || allPatients[0];
+    if (patient) handleViewProfile(patient);
   };
 
   const todayStr = format(new Date(), 'EEEE, MMMM do, yyyy');
@@ -941,7 +925,12 @@ export default function App() {
                   </div>
                 </div>
 
-                {dashboardMode === 'list' ? (
+                {dataLoading ? (
+                  <div className="flex flex-col items-center justify-center py-20 text-subtext">
+                    <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
+                    <p className="text-lg font-medium">Loading...</p>
+                  </div>
+                ) : dashboardMode === 'list' ? (
                   dashboardFilteredPatients.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-20 text-subtext">
                       <div className="w-16 h-16 bg-mist rounded-full flex items-center justify-center mb-4">
@@ -952,7 +941,7 @@ export default function App() {
                   ) : (
                     <AllPatientsListView
                       patients={dashboardFilteredPatients}
-                      todaysAppointments={MOCK_APPOINTMENTS.filter(a => a.date === format(new Date(), 'yyyy-MM-dd'))}
+                      todaysAppointments={allAppointments.filter(a => a.date === format(new Date(), 'yyyy-MM-dd'))}
                       onOpenNote={handleOpenNote}
                       onViewProfile={handleViewProfile}
                     />
@@ -963,7 +952,7 @@ export default function App() {
                     setView={setCalendarView} 
                     currentDate={currentDate} 
                     setCurrentDate={setCurrentDate}
-                    appointments={MOCK_APPOINTMENTS}
+                    appointments={allAppointments}
                     onAppointmentClick={handleAppointmentClick}
                     onViewProfile={handleViewProfileFromAppointment}
                   />
@@ -996,7 +985,12 @@ export default function App() {
                   </div>
                 </div>
 
-                {filteredPatients.length === 0 ? (
+                {dataLoading ? (
+                  <div className="flex flex-col items-center justify-center py-20 text-subtext">
+                    <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin mb-4" />
+                    <p className="text-lg font-medium">Loading...</p>
+                  </div>
+                ) : filteredPatients.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-20 text-subtext">
                     <div className="w-16 h-16 bg-mist rounded-full flex items-center justify-center mb-4">
                       <Users size={32} />
@@ -1006,7 +1000,7 @@ export default function App() {
                 ) : (
                   <AllPatientsListView 
                     patients={filteredPatients} 
-                    todaysAppointments={MOCK_APPOINTMENTS.filter(a => a.date === format(new Date(), 'yyyy-MM-dd'))}
+                    todaysAppointments={allAppointments.filter(a => a.date === format(new Date(), 'yyyy-MM-dd'))}
                     onOpenNote={handleOpenNote}
                     onViewProfile={handleViewProfile}
                   />
@@ -2204,9 +2198,7 @@ function InitialEvalView(props: {
   const sidebarGroups: { id: string; label: string; items: SidebarItem[] }[] = [
     { id: 'subjective', label: 'Subjective', items: [
       { id: 'current-condition', label: 'Current Condition' },
-      { id: 'panel-a', label: 'Panel A: Symptom Characteristics' },
-      { id: 'panel-b', label: 'Panel B: Functional Limitations' },
-      { id: 'panel-c', label: 'Panel C: History, Imaging, Prior Treatment' },
+      { id: 'panel-b', label: 'Current Functional Limitations' },
       { id: 'panel-d', label: 'Panel D: Work Details' },
       { id: 'panel-e', label: 'Panel E: Home/Social Context' },
       { id: 'panel-f', label: 'Panel F: Patient Goals & Readiness' },
@@ -2491,38 +2483,17 @@ function InitialEvalView(props: {
       {/* Current Condition (tier1 only) */}
       <section id="current-condition" className="scroll-mt-6 card p-6">
         <div className="flex items-start justify-between gap-4 mb-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Current Condition</h3>
-          <div className="flex gap-2 shrink-0">
-            <input ref={intakeFileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file && onAutoPopulateFromIntake) {
-                const reader = new FileReader();
-                reader.onload = () => {
-                  try {
-                    const json = JSON.parse(reader.result as string);
-                    onAutoPopulateFromIntake(json);
-                  } catch (err) {
-                    console.error('Failed to parse intake JSON:', err);
-                  }
-                };
-                reader.readAsText(file);
-              }
-              e.target.value = '';
-            }} />
-            <button type="button" onClick={() => intakeFileInputRef.current?.click()} className="px-4 py-2 text-sm font-medium text-primary border border-primary rounded-lg hover:bg-primary/5 transition-colors">Auto-populate from Intake</button>
-            <button type="button" className="px-4 py-2 text-sm font-medium text-subtext border border-border-base rounded-lg hover:bg-mist transition-colors">Auto-fill from Recording</button>
-          </div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Subjective</h3>
         </div>
         <div className="space-y-6">
-          <div className="flex items-center gap-2 p-3 bg-mist/30 rounded-xl">
-            <span className="text-sm font-medium">Red Flag Screening:</span>
-            <input type="number" value={redFlagsPositive} onChange={(e) => setRedFlagsPositive(parseInt(e.target.value, 10) || 0)} className={`${inputClass} w-14 h-9 py-1`} min={0} />
-            <span>/</span>
-            <input type="number" value={redFlagsTotal} onChange={(e) => setRedFlagsTotal(parseInt(e.target.value, 10) || 10)} className={`${inputClass} w-14 h-9 py-1`} min={1} />
-            <span className="text-sm">flags positive — Cleared for PT evaluation</span>
+          <div className="flex items-center gap-2 p-3 border border-success/40 bg-success/5 rounded-lg text-success text-xs">
+            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-success text-success">✓</span>
+            <span className="font-semibold">RED FLAG SCREENING:</span>
+            <span>{`${redFlagsPositive}/${redFlagsTotal}`}</span>
+            <span>flags positive • Cleared for PT evaluation</span>
           </div>
           <div>
-            <label className={labelClass}>Chief Complaint (Patient's Own Words)</label>
+            <label className={labelClass}>Chief Complaint (Patient's Own Words) *</label>
             <textarea
               id="chief-complaint"
               value={chiefComplaint}
@@ -2530,165 +2501,191 @@ function InitialEvalView(props: {
               className={`${inputClass} h-28 resize-none`}
               placeholder="Tell us more about when the pain/symptom started..."
             />
+            <div className="flex items-center justify-between text-xs text-subtext italic mt-1">
+              <span>Auto-populated from intake form (editable)</span>
+              <span>{`${chiefComplaint.length}/500`}</span>
+            </div>
           </div>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="space-y-3">
+            <div className="text-sm font-semibold text-ink">Pain Location *</div>
             <div>
-              <label className={labelClass}>Primary Pain Location</label>
-              <input type="text" value={primaryPainLocation} onChange={(e) => setPrimaryPainLocation(e.target.value)} className={inputClass} placeholder="..." />
+              <label className={labelClass}>Primary Location</label>
+              <input type="text" value={primaryPainLocation} onChange={(e) => setPrimaryPainLocation(e.target.value)} className={inputClass} placeholder="e.g., L4-L5 lumbar spine" />
             </div>
             <div>
               <label className={labelClass}>Secondary Location(s)</label>
-              <input type="text" value={secondaryPainLocations} onChange={(e) => setSecondaryPainLocations(e.target.value)} className={inputClass} placeholder="..." />
+              <input type="text" value={secondaryPainLocations} onChange={(e) => setSecondaryPainLocations(e.target.value)} className={inputClass} placeholder="e.g., Cervical spine (compensatory tension)" />
             </div>
             <div>
               <label className={labelClass}>Radiation Pattern</label>
-              <input type="text" value={radiationPattern} onChange={(e) => setRadiationPattern(e.target.value)} className={inputClass} placeholder="..." />
+              <input type="text" value={radiationPattern} onChange={(e) => setRadiationPattern(e.target.value)} className={inputClass} placeholder="e.g., Right posterior leg following sciatic nerve distribution to lateral calf" />
             </div>
+            <p className="text-xs text-subtext italic">Document pain location(s) and radiation pattern</p>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div>
-              <label className={labelClass}>Current Pain (0-10)</label>
-              <input type="number" min={0} max={10} value={currentPainIntensity} onChange={(e) => setCurrentPainIntensity(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>Worst Past Week (0-10)</label>
-              <input type="number" min={0} max={10} value={worstPainPastWeek} onChange={(e) => setWorstPainPastWeek(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>Best Past Week (0-10)</label>
-              <input type="number" min={0} max={10} value={bestPainPastWeek} onChange={(e) => setBestPainPastWeek(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>Average Pain (0-10)</label>
-              <input type="number" min={0} max={10} value={averagePainIntensity} onChange={(e) => setAveragePainIntensity(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Onset Date</label>
-              <input type="text" value={onsetDate} onChange={(e) => setOnsetDate(e.target.value)} className={inputClass} placeholder="e.g. 2 weeks ago" />
-            </div>
-            <div>
-              <label className={labelClass}>Type of Injury</label>
-              <select value={typeOfInjury} onChange={(e) => setTypeOfInjury(e.target.value)} className={inputClass}>
-                <option value="">Select...</option>
-                <option value="acute">Acute</option>
-                <option value="chronic">Chronic</option>
-                <option value="post-surgical">Post-surgical</option>
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Specific Injury</label>
-              <input type="text" value={specificInjury} onChange={(e) => setSpecificInjury(e.target.value)} className={inputClass} placeholder="e.g. strain, sprain" />
-            </div>
-            <div>
-              <label className={labelClass}>Occupation</label>
-              <input type="text" value={occupation} onChange={(e) => setOccupation(e.target.value)} className={inputClass} placeholder="e.g. Construction worker" />
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Additional Injury Details</label>
-            <textarea value={additionalInjuryDetails} onChange={(e) => setAdditionalInjuryDetails(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="Mechanism of injury, aggravating factors..." />
-          </div>
-          <div>
-            <label className={labelClass}>Progression</label>
-            <select value={progression} onChange={(e) => setProgression(e.target.value as typeof progression)} className={inputClass}>
-              <option value="">Select...</option>
-              <option value="improving">Improving</option>
-              <option value="stable">Stable</option>
-              <option value="worsening">Worsening</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Work Status</label>
-            <select value={workStatus} onChange={(e) => setWorkStatus(e.target.value)} className={inputClass}>
-              <option value="">Select...</option>
-              <option value="full-duty">Currently working full duty</option>
-              <option value="limitations">Working with limitations</option>
-              <option value="leave">On leave</option>
-              <option value="disabled">Disabled</option>
-              <option value="not-working">Not working</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Symptom Character (multi-select)</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Sharp', 'Shooting', 'Dull', 'Aching', 'Burning', 'Tingling', 'Numbness', 'Throbbing', 'Stabbing'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={painCharacter?.includes(opt)} onChange={() => toggleInArray(painCharacter || [], setPainCharacter, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Frequency</label>
-            <select value={painFrequency} onChange={(e) => setPainFrequency(e.target.value as typeof painFrequency)} className={inputClass}>
-              <option value="">Select...</option>
-              <option value="constant">Constant</option>
-              <option value="intermittent">Intermittent</option>
-            </select>
-          </div>
-          <div>
-            <label className={labelClass}>Aggravating Factors</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Sitting', 'Standing', 'Walking', 'Bending', 'Lifting', 'Stairs', 'Reaching', 'Other'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={aggravatingFactors?.includes(opt)} onChange={() => toggleInArray(aggravatingFactors || [], setAggravatingFactors, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Relieving Factors</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Walking', 'Resting', 'Lying down', 'Heat', 'Ice', 'Medication', 'Stretching', 'Other'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={relievingFactors?.includes(opt)} onChange={() => toggleInArray(relievingFactors || [], setRelievingFactors, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Short-term Goals</label>
-            <textarea value={patientShortTermGoals} onChange={(e) => setPatientShortTermGoals(e.target.value)} className={`${inputClass} h-16 resize-none`} />
-          </div>
-          <div>
-            <label className={labelClass}>Long-term Goals</label>
-            <textarea value={patientLongTermGoals} onChange={(e) => setPatientLongTermGoals(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="What do you want to be able to do again?" />
-          </div>
-          <div>
-            <label className={labelClass}>Current Pain Management Medications</label>
-            <p className="text-xs text-subtext italic mb-2">Auto-populated from Intake Step 3 - Medication History</p>
-            <div className="overflow-x-auto">
-              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center text-xs font-semibold text-subtext uppercase tracking-wider mb-2">
-                <span>Medication</span><span>Dosage</span><span>Frequency</span><span>Effectiveness</span><span></span>
+          <div className="space-y-2">
+            <div className="text-sm font-semibold text-ink">Current Pain Intensity Scales *</div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div>
+                <label className={labelClass}>Current Pain (0-10)</label>
+                <input type="number" min={0} max={10} value={currentPainIntensity} onChange={(e) => setCurrentPainIntensity(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
               </div>
-              {(painMeds || []).map((item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.medication} onChange={(e) => updateInList(painMeds || [], setPainMeds, item.id, (x) => ({ ...x, medication: e.target.value }))} className={inputClass} placeholder="e.g., Naproxen" />
-                  <input value={item.dosage} onChange={(e) => updateInList(painMeds || [], setPainMeds, item.id, (x) => ({ ...x, dosage: e.target.value }))} className={inputClass} />
-                  <input value={item.frequency} onChange={(e) => updateInList(painMeds || [], setPainMeds, item.id, (x) => ({ ...x, frequency: e.target.value }))} className={inputClass} />
-                  <select value={item.effectiveness} onChange={(e) => updateInList(painMeds || [], setPainMeds, item.id, (x) => ({ ...x, effectiveness: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="Effective">Effective</option><option value="Some relief">Some relief</option><option value="Minimal">Minimal</option><option value="None">None</option></select>
-                  <button type="button" onClick={() => removeFromList(painMeds || [], setPainMeds, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                </div>
-              ))}
-              <button type="button" onClick={() => addToList(painMeds || [], setPainMeds, () => ({ id: crypto.randomUUID(), medication: '', dosage: '', frequency: '', effectiveness: '' }))} className={addBtnClass}>+ Add medication</button>
+              <div>
+                <label className={labelClass}>Worst Pain - Past Week (0-10)</label>
+                <input type="number" min={0} max={10} value={worstPainPastWeek} onChange={(e) => setWorstPainPastWeek(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Best Pain - Past Week (0-10)</label>
+                <input type="number" min={0} max={10} value={bestPainPastWeek} onChange={(e) => setBestPainPastWeek(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Average</label>
+                <input type="number" min={0} max={10} value={averagePainIntensity} onChange={(e) => setAveragePainIntensity(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
+              </div>
             </div>
-            <button type="button" onClick={() => scrollToSection('mh-medications')} className="text-sm font-medium text-primary hover:underline mt-2">
-              View Complete Medication List (in Medical History section)
-            </button>
+            <p className="text-xs text-subtext italic">Auto-populated from intake form. Marked as baseline values</p>
+          </div>
+          <div className="space-y-3">
+            <div className="text-sm font-semibold text-ink">History of Present Illness</div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Onset Date/Timeline</label>
+                <input type="text" value={onsetDate} onChange={(e) => setOnsetDate(e.target.value)} className={inputClass} placeholder="e.g., 3 weeks ago" />
+                <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 1</p>
+              </div>
+              <div>
+                <label className={labelClass}>Mechanism of Injury</label>
+                <textarea value={typeOfInjury} onChange={(e) => setTypeOfInjury(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="e.g., Lifting heavy box at work" />
+                <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 2</p>
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Progression</label>
+              <div className="flex flex-wrap gap-6 text-sm">
+                {(['Improving', 'Stable', 'Worsening'] as const).map((opt) => (
+                  <label key={opt} className="flex items-center gap-2">
+                    <input type="radio" name="progression" value={opt.toLowerCase()} checked={progression === opt.toLowerCase()} onChange={() => setProgression(opt.toLowerCase() as typeof progression)} />
+                    {opt}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!!previousEpisodes} onChange={(e) => setPreviousEpisodes(e.target.checked ? 'yes' : '')} className="rounded" />
+              Previous Episodes
+            </label>
+          </div>
+          <div className="space-y-2">
+            <div className="text-sm font-semibold text-ink">Physician Activity Restrictions</div>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              {[
+                'No lifting over 10 lbs',
+                'Avoid overhead work',
+                'No high-impact activities',
+                'No running/sports participation',
+                'Avoid heavy pushing/pulling',
+                'Modified work duties',
+                'Other restrictions',
+              ].map((opt) => (
+                <label key={opt} className="flex items-center gap-2">
+                  <input type="checkbox" checked={physicianRestrictions?.includes(opt)} onChange={() => toggleInArray(physicianRestrictions || [], setPhysicianRestrictions, opt)} className="rounded" />
+                  {opt}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-subtext italic">Auto-populated from intake Step 4</p>
+          </div>
+          <div>
+            <label className={labelClass}>Additional Restrictions (therapist can add)</label>
+            <textarea value={additionalTherapistRestrictions} onChange={(e) => setAdditionalTherapistRestrictions(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="Add any additional restrictions..." />
+          </div>
+          <div className="border-t border-border-base pt-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-ink">Diagnostic Imaging / Tests Completed</div>
+              <button
+                type="button"
+                onClick={() => addToList(diagnosticImagingEntries, setDiagnosticImagingEntries, () => ({ id: crypto.randomUUID(), type: '', date: '', results: '' }))}
+                className="px-3 py-1.5 text-xs font-medium border border-border-base rounded-full hover:bg-mist transition-colors"
+              >
+                + Add Imaging/Test
+              </button>
+            </div>
+            <p className="text-xs text-subtext italic">Auto-populated from intake Step 3 (only checked items shown)</p>
+            {diagnosticImagingEntries.length === 0 ? (
+              <div className="bg-mist/30 rounded-lg p-3 text-xs text-subtext text-center">
+                No imaging added yet
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 text-xs font-semibold text-subtext">
+                  <span>Type</span>
+                  <span>Date</span>
+                  <span>Results</span>
+                  <span />
+                </div>
+                {diagnosticImagingEntries.map((item) => (
+                  <div key={item.id} className="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 items-center">
+                    <select value={item.type} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, type: e.target.value }))} className={inputClass}>
+                      <option value="">Select...</option>
+                      <option value="X-ray">X-ray</option>
+                      <option value="MRI">MRI</option>
+                      <option value="CT">CT</option>
+                      <option value="Ultrasound">Ultrasound</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <input type="text" value={item.date} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                    <textarea value={item.results} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, results: e.target.value }))} className={`${inputClass} h-16 resize-none`} placeholder="Enter results..." />
+                    <button type="button" onClick={() => removeFromList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id)} className="p-2 text-error hover:bg-error/5 rounded-lg" aria-label="Remove">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="border-t border-border-base pt-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-ink">Surgical History Related to Current Problem</div>
+              <button
+                type="button"
+                onClick={() => addToList(surgeryRelatedEntries, setSurgeryRelatedEntries, () => ({ id: crypto.randomUUID(), type: '', date: '', outcome: '' }))}
+                className="px-3 py-1.5 text-xs font-medium border border-border-base rounded-full hover:bg-mist transition-colors"
+              >
+                + Add Surgery
+              </button>
+            </div>
+            <p className="text-xs text-subtext italic">Auto-populated if patient answered \"Yes\" to surgery question in Step 3</p>
+            {surgeryRelatedEntries.length === 0 ? (
+              <div className="bg-mist/30 rounded-lg p-3 text-xs text-subtext text-center">
+                No related surgeries added yet
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 text-xs font-semibold text-subtext">
+                  <span>Type</span>
+                  <span>Date</span>
+                  <span>Outcome</span>
+                  <span />
+                </div>
+                {surgeryRelatedEntries.map((item) => (
+                  <div key={item.id} className="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 items-center">
+                    <input value={item.type} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, type: e.target.value }))} className={inputClass} placeholder="e.g., Lumbar fusion" />
+                    <input type="text" value={item.date} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                    <textarea value={item.outcome} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, outcome: e.target.value }))} className={`${inputClass} h-16 resize-none`} placeholder="Therapist fills in outcome..." />
+                    <button type="button" onClick={() => removeFromList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id)} className="p-2 text-error hover:bg-error/5 rounded-lg" aria-label="Remove">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-subtext italic">Note: Complete surgical history available in Medical History section</p>
           </div>
         </div>
       </section>
 
       {/* Pain History */}
       <section id="pain-history" className="scroll-mt-6 card p-6">
-        <SectionHeaderWithMic title="Pain History" />
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Pain History</h3>
         <div className="space-y-6">
           <DocumentListBlock
             label="Pain Area"
@@ -2728,13 +2725,13 @@ function InitialEvalView(props: {
             inputClass={inputClass}
             addBtnClass={addBtnClass}
           />
-          <div><label className={`${labelClass} flex items-center gap-2`}>Comments <Mic size={14} className="text-subtext" aria-label="Voice input" /></label><textarea value={painHistoryComments} onChange={(e) => setPainHistoryComments(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Comments..." /></div>
+          <div><label className={labelClass}>Comments</label><textarea value={painHistoryComments} onChange={(e) => setPainHistoryComments(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Comments..." /></div>
         </div>
       </section>
 
       {/* Functional Status */}
       <section id="functional-status" className="scroll-mt-6 card p-6">
-        <SectionHeaderWithMic title="Functional Status" />
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Functional Status</h3>
         <div className="space-y-6">
           <DocumentListBlock
             label="Functional Activity"
@@ -2763,189 +2760,62 @@ function InitialEvalView(props: {
             addBtnClass={addBtnClass}
           />
           <div>
-            <label className={`${labelClass} flex items-center gap-2`}>Restrictions <Mic size={14} className="text-subtext" aria-label="Voice input" /></label>
+            <label className={labelClass}>Restrictions</label>
             <input type="text" value={functionalRestrictions} onChange={(e) => setFunctionalRestrictions(e.target.value)} className={inputClass} placeholder="Enter any restrictions" />
           </div>
           <div>
-            <label className={`${labelClass} flex items-center gap-2`}>Last Date Worked <Mic size={14} className="text-subtext" aria-label="Voice input" /></label>
-            <div className="relative">
-              <input type="date" value={lastDateWorked} onChange={(e) => setLastDateWorked(e.target.value)} className={`${inputClass} pr-10`} />
-              <CalendarDays size={18} className="absolute right-3 top-1/2 -translate-y-1/2 text-subtext pointer-events-none" />
-            </div>
+            <label className={labelClass}>Last Date Worked</label>
+            <input type="text" value={lastDateWorked} onChange={(e) => setLastDateWorked(e.target.value)} className={inputClass} placeholder="mm/dd/yyyy" />
           </div>
-          <div><label className={`${labelClass} flex items-center gap-2`}>Comments <Mic size={14} className="text-subtext" aria-label="Voice input" /></label><textarea value={functionalStatusComments} onChange={(e) => setFunctionalStatusComments(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Comments..." /></div>
-        </div>
-      </section>
-
-      {/* Panel A: Symptom Characteristics */}
-      <section id="panel-a" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel A: Symptom Characteristics</h3>
-        <div className="space-y-4">
-          <div>
-            <label className={labelClass}>Duration of Episodes</label>
-            <input type="text" value={durationOfEpisodes} onChange={(e) => setDurationOfEpisodes(e.target.value)} className={inputClass} placeholder="e.g. 30 minutes" />
-          </div>
-          <div>
-            <label className={labelClass}>24-Hour Pattern</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Constant throughout day', 'Worse in morning', 'Worse as day progresses', 'Night pain (wakes from sleep)', 'Pain with first steps after rest'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={pain24hPattern?.includes(opt)} onChange={() => toggleInArray(pain24hPattern || [], setPain24hPattern, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Activity Duration Before Symptoms Start</label>
-              <input type="text" value={activityDurationBeforeSymptoms} onChange={(e) => setActivityDurationBeforeSymptoms(e.target.value)} className={inputClass} placeholder="e.g. 15 min" />
-            </div>
-            <div>
-              <label className={labelClass}>Symptom Duration Once Triggered</label>
-              <input type="text" value={symptomDurationOnceTriggered} onChange={(e) => setSymptomDurationOnceTriggered(e.target.value)} className={inputClass} placeholder="e.g. 2 hours" />
-            </div>
-          </div>
+          <div><label className={labelClass}>Comments</label><textarea value={functionalStatusComments} onChange={(e) => setFunctionalStatusComments(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Comments..." /></div>
         </div>
       </section>
 
       {/* Panel B: Functional Limitations */}
       <section id="panel-b" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel B: Functional Limitations</h3>
-        <div className="space-y-6">
-          <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-primary mb-2">Current Functional Limitations (activities patient CANNOT do)</label>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {[
-                { k: 'limitationSitting', l: 'Sitting', v: limitationSitting, s: setLimitationSitting },
-                { k: 'limitationStanding', l: 'Standing', v: limitationStanding, s: setLimitationStanding },
-                { k: 'limitationWalking', l: 'Walking', v: limitationWalking, s: setLimitationWalking },
-                { k: 'limitationLifting', l: 'Lifting', v: limitationLifting, s: setLimitationLifting },
-                { k: 'limitationStairs', l: 'Stairs', v: limitationStairs, s: setLimitationStairs },
-                { k: 'limitationOverhead', l: 'Overhead', v: limitationOverhead, s: setLimitationOverhead },
-                { k: 'limitationBending', l: 'Bending', v: limitationBending, s: setLimitationBending },
-                { k: 'limitationSleeping', l: 'Sleeping', v: limitationSleeping, s: setLimitationSleeping },
-                { k: 'limitationDriving', l: 'Driving', v: limitationDriving, s: setLimitationDriving },
-                { k: 'limitationSelfCare', l: 'Self-care', v: limitationSelfCare, s: setLimitationSelfCare },
-                { k: 'limitationHousehold', l: 'Household', v: limitationHousehold, s: setLimitationHousehold },
-                { k: 'limitationWork', l: 'Work', v: limitationWork, s: setLimitationWork },
-                { k: 'limitationRecreational', l: 'Recreational', v: limitationRecreational, s: setLimitationRecreational },
-              ].map(({ k, l, v, s }) => (
-                <div key={k}>
-                  <label className="text-xs font-medium text-subtext">{l}</label>
-                  <input type="text" value={v || ''} onChange={(e) => s(e.target.value)} className={inputClass} placeholder=">" />
-                </div>
-              ))}
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Current Functional Limitations (activities patient CANNOT do) *</h3>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationSitting} onChange={(e) => setLimitationSitting(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Sitting</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationStanding} onChange={(e) => setLimitationStanding(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Standing</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationWalking} onChange={(e) => setLimitationWalking(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Walking</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationLifting} onChange={(e) => setLimitationLifting(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Lifting</span></label>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationStairs} onChange={(e) => setLimitationStairs(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Ascending/descending stairs</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationOverhead} onChange={(e) => setLimitationOverhead(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Reaching overhead</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationBending} onChange={(e) => setLimitationBending(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Bending/stooping</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationSleeping} onChange={(e) => setLimitationSleeping(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Sleeping (pain disrupts sleep)</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationDriving} onChange={(e) => setLimitationDriving(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Driving</span></label>
+            <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={!!limitationSelfCare} onChange={(e) => setLimitationSelfCare(e.target.checked ? '1' : '')} className="rounded" /><span className="text-sm">Self-care activities (dressing, bathing, etc.)</span></label>
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                <input type="checkbox" checked={!!limitationHousehold} onChange={(e) => setLimitationHousehold(e.target.checked ? (limitationHousehold || ' ') : '')} className="rounded" />
+                <span className="text-sm">Household chores (specify:</span>
+              </label>
+              {!!limitationHousehold && <input type="text" value={limitationHousehold === ' ' ? '' : limitationHousehold} onChange={(e) => setLimitationHousehold(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
+              {!!limitationHousehold && <span className="text-sm">)</span>}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                <input type="checkbox" checked={!!limitationWork} onChange={(e) => setLimitationWork(e.target.checked ? (limitationWork || ' ') : '')} className="rounded" />
+                <span className="text-sm">Work duties (specify:</span>
+              </label>
+              {!!limitationWork && <input type="text" value={limitationWork === ' ' ? '' : limitationWork} onChange={(e) => setLimitationWork(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
+              {!!limitationWork && <span className="text-sm">)</span>}
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <label className="flex items-center gap-2 cursor-pointer shrink-0">
+                <input type="checkbox" checked={!!limitationRecreational} onChange={(e) => setLimitationRecreational(e.target.checked ? (limitationRecreational || ' ') : '')} className="rounded" />
+                <span className="text-sm">Recreational activities (specify:</span>
+              </label>
+              {!!limitationRecreational && <input type="text" value={limitationRecreational === ' ' ? '' : limitationRecreational} onChange={(e) => setLimitationRecreational(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
+              {!!limitationRecreational && <span className="text-sm">)</span>}
             </div>
           </div>
           <div>
             <label className={labelClass}>Prior Level of Function (PLOF)</label>
             <textarea value={plof} onChange={(e) => setPlof(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Function level before this injury/condition" />
-          </div>
-        </div>
-      </section>
-
-      {/* Panel C: History, Imaging, Prior Treatment */}
-      <section id="panel-c" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel C: History, Imaging, Prior Treatment</h3>
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={labelClass}>Surgery Date</label>
-              <input type="text" value={surgeryDate} onChange={(e) => setSurgeryDate(e.target.value)} className={inputClass} placeholder="MM/DD/YYYY" />
-            </div>
-            <div>
-              <label className={labelClass}>Surgery Type</label>
-              <input type="text" value={surgeryType} onChange={(e) => setSurgeryType(e.target.value)} className={inputClass} placeholder="e.g. Lumbar fusion" />
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Previous Episodes</label>
-            <input type="text" value={previousEpisodes} onChange={(e) => setPreviousEpisodes(e.target.value)} className={inputClass} placeholder="..." />
-          </div>
-          <div>
-            <label className={labelClass}>Physician Activity Restrictions</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['No lifting over 10 lbs', 'No running/sports', 'Avoid overhead work', 'Avoid heavy pushing/pulling', 'No high-impact activities', 'Modified work duties', 'Other restrictions'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={physicianRestrictions?.includes(opt)} onChange={() => toggleInArray(physicianRestrictions || [], setPhysicianRestrictions, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className={labelClass}>Additional Restrictions (Therapist)</label>
-            <textarea value={additionalTherapistRestrictions} onChange={(e) => setAdditionalTherapistRestrictions(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="..." />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className={labelClass}>Diagnostic Imaging / Tests Completed</label>
-              <button type="button" onClick={() => addToList(diagnosticImagingEntries, setDiagnosticImagingEntries, () => ({ id: crypto.randomUUID(), type: '', date: '', results: '' }))} className={addBtnClass}>+ Add Imaging/Test</button>
-            </div>
-            <p className="text-xs text-subtext italic mb-2">Auto-populated from intake Step 3 (only checked items shown)</p>
-            <div className="space-y-2">
-              {diagnosticImagingEntries.map((item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_140px_1fr_auto] gap-2 items-start">
-                  <select value={item.type} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, type: e.target.value }))} className={inputClass}>
-                    <option value="">Select...</option>
-                    <option value="X-ray">X-ray</option>
-                    <option value="MRI">MRI</option>
-                    <option value="CT">CT</option>
-                    <option value="Ultrasound">Ultrasound</option>
-                    <option value="EMG">EMG</option>
-                    <option value="Other">Other</option>
-                  </select>
-                  <div className="relative">
-                    <input type="text" value={item.date} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
-                    <CalendarDays size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtext" />
-                  </div>
-                  <textarea value={item.results} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, results: e.target.value }))} className={`${inputClass} min-h-[60px] resize-y`} placeholder="Enter results..." />
-                  <button type="button" onClick={() => removeFromList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors mt-1" aria-label="Remove"><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className={labelClass}>Surgical History Related to Current Problem</label>
-              <button type="button" onClick={() => addToList(surgeryRelatedEntries, setSurgeryRelatedEntries, () => ({ id: crypto.randomUUID(), type: '', date: '', outcome: '' }))} className={addBtnClass}>+ Add Surgery</button>
-            </div>
-            <p className="text-xs text-subtext italic mb-2">Auto-populated if patient answered &apos;Yes&apos; to surgery question in Step 3</p>
-            <div className="space-y-2">
-              {surgeryRelatedEntries.map((item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_140px_1fr_auto] gap-2 items-start">
-                  <input value={item.type} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, type: e.target.value }))} className={inputClass} placeholder="e.g., Lumbar fusion" />
-                  <div className="relative">
-                    <input type="text" value={item.date} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
-                    <CalendarDays size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtext" />
-                  </div>
-                  <textarea value={item.outcome} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, outcome: e.target.value }))} className={`${inputClass} min-h-[60px] resize-y`} placeholder="Therapist fills in outcome..." />
-                  <button type="button" onClick={() => removeFromList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors mt-1" aria-label="Remove"><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className={labelClass}>Prior Treatment &amp; Response</label>
-              <button type="button" onClick={() => addToList(treatmentsRelated, setTreatmentsRelated, () => ({ id: crypto.randomUUID(), treatmentType: '', when: '', duration: '', response: '' }))} className={addBtnClass}>+ Add Treatment</button>
-            </div>
-            <p className="text-xs text-subtext italic mb-2">Auto-populated from intake Steps 3 &amp; 5</p>
-            <div className="overflow-x-auto">
-              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center text-xs font-semibold text-subtext uppercase tracking-wider mb-2">
-                <span>Treatment Type</span><span>When</span><span>Duration</span><span>Response</span><span></span>
-              </div>
-              {treatmentsRelated.map((item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <select value={item.treatmentType} onChange={(e) => updateInList(treatmentsRelated, setTreatmentsRelated, item.id, (x) => ({ ...x, treatmentType: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="PT">PT</option><option value="Chiro">Chiro</option><option value="Injections">Injections</option><option value="Surgery">Surgery</option><option value="Medication">Medication</option><option value="Other">Other</option></select>
-                  <input value={item.when} onChange={(e) => updateInList(treatmentsRelated, setTreatmentsRelated, item.id, (x) => ({ ...x, when: e.target.value }))} className={inputClass} placeholder="e.g., 2 years ago" />
-                  <input value={item.duration} onChange={(e) => updateInList(treatmentsRelated, setTreatmentsRelated, item.id, (x) => ({ ...x, duration: e.target.value }))} className={inputClass} placeholder="e.g., 6 weeks" />
-                  <select value={item.response} onChange={(e) => updateInList(treatmentsRelated, setTreatmentsRelated, item.id, (x) => ({ ...x, response: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="Helped">Helped</option><option value="Some improvement">Some improvement</option><option value="No change">No change</option><option value="Worsened">Worsened</option></select>
-                  <button type="button" onClick={() => removeFromList(treatmentsRelated, setTreatmentsRelated, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </section>
@@ -3118,20 +2988,29 @@ function InitialEvalView(props: {
         </div>
       </section>
 
-      {/* Screenings - one section with collapsible subsections */}
+      {/* Screenings - flat sections (no collapsible) */}
       <section id="screenings" className="scroll-mt-6 card p-6">
         <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Screenings</h3>
-        <div className="space-y-3">
-          <CollapsibleSubsection title="Depression" id="screening-depression">
+        <div className="space-y-6">
+          {/* Depression - flat, Yes/No radios, no Tool Description, View Details link */}
+          <div id="screening-depression" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Depression</h4>
+            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
             <div className="space-y-4">
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={depressionBipolar} onChange={(e) => setDepressionBipolar(e.target.checked)} className="rounded" />
-                <span className="text-sm">Does the patient have a pre-existing diagnosis for bipolar disorder?</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="checkbox" checked={depressionScreened} onChange={(e) => setDepressionScreened(e.target.checked)} className="rounded" />
-                <span className="text-sm">Was this patient screened for depression?</span>
-              </label>
+              <div>
+                <label className={labelClass}>Pre-existing bipolar disorder?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionBipolar" checked={depressionBipolar} onChange={() => setDepressionBipolar(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionBipolar" checked={!depressionBipolar} onChange={() => setDepressionBipolar(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Was the patient screened for depression?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionScreened" checked={depressionScreened} onChange={() => setDepressionScreened(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionScreened" checked={!depressionScreened} onChange={() => setDepressionScreened(false)} /> No</label>
+                </div>
+              </div>
               <div>
                 <label className={labelClass}>Over the last 2 weeks, how often bothered by little interest or pleasure in doing things?</label>
                 <select value={phq2Interest} onChange={(e) => setPhq2Interest(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass}>
@@ -3160,22 +3039,24 @@ function InitialEvalView(props: {
                   <option value="negative">Negative</option>
                 </select>
               </div>
-              <div>
-                <label className={labelClass}>Screening Tool Description or Reason for Patient Ineligibility</label>
-                <textarea value={depressionScreeningToolDescription} onChange={(e) => setDepressionScreeningToolDescription(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="Describe screening tool or reason patient was not screened..." />
-              </div>
+              <button type="button" onClick={() => scrollToSection('panel-f')} className="text-sm font-medium text-primary hover:underline">
+                View Details
+              </button>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Social Drivers of Health" id="screening-social">
+          </div>
+
+          {/* Social Drivers - flat, remove Not Documented, Yes/No radios where needed */}
+          <div id="screening-social" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Social Drivers of Health</h4>
+            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDrivers18Plus} onChange={(e) => setSocialDrivers18Plus(e.target.checked)} className="rounded" /> 18 Years of Age or Greater</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversNotDocumented} onChange={(e) => setSocialDriversNotDocumented(e.target.checked)} className="rounded" /> Not Documented (Patient Refusal or Other)</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversScreened} onChange={(e) => setSocialDriversScreened(e.target.checked)} className="rounded" /> Patient screened for food insecurity, housing, transportation, utilities, safety</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood1} onChange={(e) => setSocialDriversFood1(e.target.checked)} className="rounded" /> Worried food would run out before money to buy more (past 12 months)</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood2} onChange={(e) => setSocialDriversFood2(e.target.checked)} className="rounded" /> Food bought didn't last, no money to get more (past 12 months)</label>
-              <div><label className={labelClass}>Living situation / stable housing?</label><input type="text" value={socialDriversHousing} onChange={(e) => setSocialDriversHousing(e.target.value)} className={inputClass} /></div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversTransportation} onChange={(e) => setSocialDriversTransportation(e.target.checked)} className="rounded" /> Lack of transportation kept from appointments/work (past 12 months)</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversUtilities} onChange={(e) => setSocialDriversUtilities(e.target.checked)} className="rounded" /> Electric/gas/oil/water threatened shut-off (past 12 months)</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDrivers18Plus} onChange={(e) => setSocialDrivers18Plus(e.target.checked)} className="rounded" /> 18 years of age or greater?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversScreened} onChange={(e) => setSocialDriversScreened(e.target.checked)} className="rounded" /> Patient screened for food insecurity, housing instability, transportation needs, utility difficulties, interpersonal safety?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood1} onChange={(e) => setSocialDriversFood1(e.target.checked)} className="rounded" /> Within the past 12 months, worried that food would run out before having money to buy more?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood2} onChange={(e) => setSocialDriversFood2(e.target.checked)} className="rounded" /> Within the past 12 months, food bought didn&apos;t last and no money to get more?</label>
+              <div><label className={labelClass}>Current living situation – stable housing?</label><input type="text" value={socialDriversHousing} onChange={(e) => setSocialDriversHousing(e.target.value)} className={inputClass} placeholder="Stable / Unstable" /></div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversTransportation} onChange={(e) => setSocialDriversTransportation(e.target.checked)} className="rounded" /> In the past 12 months, has lack of transportation kept you from medical appointments, meetings, work, or daily needs?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversUtilities} onChange={(e) => setSocialDriversUtilities(e.target.checked)} className="rounded" /> In the past 12 months, has the electric, gas, oil, or water company threatened to shut off services?</label>
               <div><label className={labelClass}>How often does anyone physically hurt you?</label><input type="text" value={socialDriversSafety} onChange={(e) => setSocialDriversSafety(e.target.value)} className={inputClass} placeholder="Never, Rarely, Sometimes, Often" /></div>
               <div><label className={labelClass}>Screening Tool Used</label><input type="text" value={socialDriversScreeningToolUsed} onChange={(e) => setSocialDriversScreeningToolUsed(e.target.value)} className={inputClass} /></div>
               <div>
@@ -3188,15 +3069,25 @@ function InitialEvalView(props: {
               </div>
               <div><label className={labelClass}>Comments</label><textarea value={socialDriversComments} onChange={(e) => setSocialDriversComments(e.target.value)} className={`${inputClass} h-16 resize-none`} /></div>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Elder Maltreatment" id="screening-elder">
+          </div>
+
+          {/* Elder Maltreatment - flat, Yes/No radios, remove Tool Description */}
+          <div id="screening-elder" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Elder Maltreatment</h4>
+            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentScreened} onChange={(e) => setElderMaltreatmentScreened(e.target.checked)} className="rounded" /> Elder Maltreatment Screen Performed?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ1} onChange={(e) => setElderMaltreatmentQ1(e.target.checked)} className="rounded" /> Has anyone called you names or put you down?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ2} onChange={(e) => setElderMaltreatmentQ2(e.target.checked)} className="rounded" /> Has anyone forced you to do things you didn't want to do?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ3} onChange={(e) => setElderMaltreatmentQ3(e.target.checked)} className="rounded" /> Has anyone taken things without your OK?</label>
+              <div>
+                <label className={labelClass}>Elder maltreatment screen performed?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentScreened" checked={elderMaltreatmentScreened} onChange={() => setElderMaltreatmentScreened(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentScreened" checked={!elderMaltreatmentScreened} onChange={() => setElderMaltreatmentScreened(false)} /> No</label>
+                </div>
+              </div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ1} onChange={(e) => setElderMaltreatmentQ1(e.target.checked)} className="rounded" /> Has anyone close to you called you names or put you down?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ2} onChange={(e) => setElderMaltreatmentQ2(e.target.checked)} className="rounded" /> Has anyone forced you to do things you didn&apos;t want to do?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ3} onChange={(e) => setElderMaltreatmentQ3(e.target.checked)} className="rounded" /> Has anyone taken things that belong to you without your OK?</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ4} onChange={(e) => setElderMaltreatmentQ4(e.target.checked)} className="rounded" /> Has anyone hit, slapped, kicked, or pushed you?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ5} onChange={(e) => setElderMaltreatmentQ5(e.target.checked)} className="rounded" /> Has anyone prevented you from food, meds, medical care, or people?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ5} onChange={(e) => setElderMaltreatmentQ5(e.target.checked)} className="rounded" /> Has anyone prevented you from getting food, clothes, medication, glasses, hearing aids, medical care, or from being with people you wanted to be with?</label>
               <div>
                 <label className={labelClass}>Screening Results</label>
                 <select value={elderMaltreatmentScreeningResults} onChange={(e) => setElderMaltreatmentScreeningResults(e.target.value)} className={inputClass}>
@@ -3206,29 +3097,27 @@ function InitialEvalView(props: {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Screening Tool Description or Reason for Patient Ineligibility</label>
-                <textarea value={elderMaltreatmentScreeningToolDescription} onChange={(e) => setElderMaltreatmentScreeningToolDescription(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="Describe screening tool or reason patient was not screened..." />
-              </div>
-              <div>
-                <label className={labelClass}>Follow-Up Plan Documented?</label>
-                <select value={elderMaltreatmentFollowUpPlan} onChange={(e) => setElderMaltreatmentFollowUpPlan(e.target.value)} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </select>
+                <label className={labelClass}>Follow-up plan documented?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderFollowUp" checked={elderMaltreatmentFollowUpPlan === 'yes'} onChange={() => setElderMaltreatmentFollowUpPlan('yes')} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderFollowUp" checked={elderMaltreatmentFollowUpPlan === 'no'} onChange={() => setElderMaltreatmentFollowUpPlan('no')} /> No</label>
+                </div>
               </div>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Falls" id="screening-falls">
+          </div>
+
+          {/* Falls - flat, simplified reasons list */}
+          <div id="screening-falls" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Falls</h4>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsTwoOrMore} onChange={(e) => setFallsTwoOrMore(e.target.checked)} className="rounded" /> Two or more falls in past year or any fall with injury?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsRiskAssessmentDone} onChange={(e) => setFallsRiskAssessmentDone(e.target.checked)} className="rounded" /> Falls Risk Assessment Completed?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsPOCDone} onChange={(e) => setFallsPOCDone(e.target.checked)} className="rounded" /> Falls Risk Plan of Care Completed?</label>
-              <div><label className={labelClass}>Falls Assessment / POC Additional Notes</label><textarea value={fallsNotes} onChange={(e) => setFallsNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsTwoOrMore} onChange={(e) => setFallsTwoOrMore(e.target.checked)} className="rounded" /> Two or more documented falls in the past year or any fall with injury in the past year?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsRiskAssessmentDone} onChange={(e) => setFallsRiskAssessmentDone(e.target.checked)} className="rounded" /> Falls risk assessment completed?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsPOCDone} onChange={(e) => setFallsPOCDone(e.target.checked)} className="rounded" /> Falls risk plan of care completed?</label>
+              <div><label className={labelClass}>Assessment / POC additional notes</label><textarea value={fallsNotes} onChange={(e) => setFallsNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
               <div>
-                <label className={labelClass}>Reasons For Not Completing a Risk Assessment and/or Plan of Care</label>
+                <label className={labelClass}>Reasons for not completing risk assessment and/or plan of care</label>
                 <div className="grid grid-cols-2 gap-2 mt-2">
-                  {['Patient is not ambulatory', 'Immobile', 'Wheelchair bound', 'Independent in wheelchair', 'Bed ridden', 'Confined chair', 'Dependent on helper pushing wheelchair', 'Minimal help in wheelchair', 'Other'].map((opt) => (
+                  {['Patient is not ambulatory', 'Immobile', 'Other'].map((opt) => (
                     <label key={opt} className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox" checked={fallsReasonsNotCompleted.includes(opt)} onChange={() => toggleInArray(fallsReasonsNotCompleted, setFallsReasonsNotCompleted, opt)} className="rounded" />
                       <span className="text-sm">{opt}</span>
@@ -3237,58 +3126,99 @@ function InitialEvalView(props: {
                 </div>
               </div>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="BMI" id="screening-bmi">
+          </div>
+
+          {/* BMI - flat, no computed readout */}
+          <div id="screening-bmi" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">BMI</h4>
+            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className={labelClass}>Height (inches)</label><input type="number" value={bmiHeight} onChange={(e) => setBmiHeight(e.target.value)} className={inputClass} /></div>
-              <div><label className={labelClass}>Weight (pounds)</label><input type="number" value={bmiWeight} onChange={(e) => setBmiWeight(e.target.value)} className={inputClass} /></div>
+              <div><label className={labelClass}>Height (inches)</label><input type="number" value={bmiHeight} onChange={(e) => setBmiHeight(e.target.value)} className={inputClass} placeholder="e.g. 70" /></div>
+              <div><label className={labelClass}>Weight (pounds)</label><input type="number" value={bmiWeight} onChange={(e) => setBmiWeight(e.target.value)} className={inputClass} placeholder="e.g. 150" /></div>
             </div>
-            {bmiHeight && bmiWeight && parseFloat(bmiHeight) > 0 && parseFloat(bmiWeight) > 0 && (
-              <p className="mt-2 text-sm">BMI: {(703 * parseFloat(bmiWeight) / Math.pow(parseFloat(bmiHeight), 2)).toFixed(1)}</p>
-            )}
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Urinary Incontinence" id="screening-urinary">
+          </div>
+
+          {/* Urinary Incontinence - flat, remove Assessment Notes */}
+          <div id="screening-urinary" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Urinary Incontinence</h4>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryScreened} onChange={(e) => setUrinaryScreened(e.target.checked)} className="rounded" /> Patient screened for urinary incontinence?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryLeak} onChange={(e) => setUrinaryLeak(e.target.checked)} className="rounded" /> Leak urine when coughing, sneezing, laughing, or exercising?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryUrge} onChange={(e) => setUrinaryUrge(e.target.checked)} className="rounded" /> Strong, sudden urge to urinate difficult to control?</label>
+              <div>
+                <label className={labelClass}>Was the patient screened for urinary incontinence?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryScreened" checked={urinaryScreened} onChange={() => setUrinaryScreened(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryScreened" checked={!urinaryScreened} onChange={() => setUrinaryScreened(false)} /> No</label>
+                </div>
+              </div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryLeak} onChange={(e) => setUrinaryLeak(e.target.checked)} className="rounded" /> Do you ever leak urine when you cough, sneeze, laugh, or exercise?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryUrge} onChange={(e) => setUrinaryUrge(e.target.checked)} className="rounded" /> Do you have a strong, sudden urge to urinate that is difficult to control?</label>
               <div className="grid grid-cols-2 gap-4">
                 <div><label className={labelClass}>How many times do you urinate during the day?</label><input type="text" value={urinaryDayFrequency} onChange={(e) => setUrinaryDayFrequency(e.target.value)} className={inputClass} placeholder="e.g., 8-10 times" /></div>
                 <div><label className={labelClass}>How many times do you get up at night to urinate?</label><input type="text" value={urinaryNightFrequency} onChange={(e) => setUrinaryNightFrequency(e.target.value)} className={inputClass} placeholder="e.g., 2-3 times" /></div>
               </div>
-              <div><label className={labelClass}>Screening Results</label><select value={urinaryScreeningResults} onChange={(e) => setUrinaryScreeningResults(e.target.value)} className={inputClass}><option value="">Select...</option><option value="positive">Positive</option><option value="negative">Negative</option></select></div>
-              <div><label className={labelClass}>Assessment Notes</label><textarea value={urinaryAssessmentNotes} onChange={(e) => setUrinaryAssessmentNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Assessment notes..." /></div>
+              <div>
+                <label className={labelClass}>Screening Results</label>
+                <select value={urinaryScreeningResults} onChange={(e) => setUrinaryScreeningResults(e.target.value)} className={inputClass}>
+                  <option value="">Select...</option>
+                  <option value="positive">Positive</option>
+                  <option value="negative">Negative</option>
+                </select>
+              </div>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Dementia Assessment" id="screening-dementia">
+          </div>
+
+          {/* Dementia Assessment - flat */}
+          <div id="screening-dementia" className="border-b border-border-base pb-6">
+            <h4 className="text-sm font-semibold text-ink mb-3">Dementia Assessment &amp; Support</h4>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaAssessed} onChange={(e) => setDementiaAssessed(e.target.checked)} className="rounded" /> Patient assessed for dementia?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaMemory} onChange={(e) => setDementiaMemory(e.target.checked)} className="rounded" /> Trouble remembering appointments or recent events?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaWords} onChange={(e) => setDementiaWords(e.target.checked)} className="rounded" /> Difficulty finding right words when speaking?</label>
-              <div><label className={labelClass}>What is today's date?</label><input type="text" value={dementiaDate} onChange={(e) => setDementiaDate(e.target.value)} className={inputClass} /></div>
+              <div>
+                <label className={labelClass}>Was the patient assessed for dementia?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaAssessed" checked={dementiaAssessed} onChange={() => setDementiaAssessed(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaAssessed" checked={!dementiaAssessed} onChange={() => setDementiaAssessed(false)} /> No</label>
+                </div>
+              </div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaMemory} onChange={(e) => setDementiaMemory(e.target.checked)} className="rounded" /> Do you have trouble remembering things (appointments, recent events)?</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaWords} onChange={(e) => setDementiaWords(e.target.checked)} className="rounded" /> Do you have difficulty finding the right words when speaking?</label>
+              <div><label className={labelClass}>What is today&apos;s date?</label><input type="text" value={dementiaDate} onChange={(e) => setDementiaDate(e.target.value)} className={inputClass} /></div>
               <div><label className={labelClass}>Where are we right now?</label><input type="text" value={dementiaLocation} onChange={(e) => setDementiaLocation(e.target.value)} className={inputClass} /></div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaDailyTasks} onChange={(e) => setDementiaDailyTasks(e.target.checked)} className="rounded" /> Changes in managing daily tasks (cooking, finances, meds)?</label>
-              <div><label className={labelClass}>Assessment Results</label><select value={dementiaAssessmentResults} onChange={(e) => setDementiaAssessmentResults(e.target.value)} className={inputClass}><option value="">Select...</option><option value="positive">Positive</option><option value="negative">Negative</option></select></div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaDailyTasks} onChange={(e) => setDementiaDailyTasks(e.target.checked)} className="rounded" /> Have you noticed changes in managing daily tasks (cooking, finances, medications)?</label>
+              <div>
+                <label className={labelClass}>Assessment Results</label>
+                <select value={dementiaAssessmentResults} onChange={(e) => setDementiaAssessmentResults(e.target.value)} className={inputClass}>
+                  <option value="">Select...</option>
+                  <option value="positive">Positive</option>
+                  <option value="negative">Negative</option>
+                </select>
+              </div>
               <div><label className={labelClass}>Support Plan</label><textarea value={dementiaSupportPlan} onChange={(e) => setDementiaSupportPlan(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Support plan..." /></div>
               <div><label className={labelClass}>Additional Notes</label><textarea value={dementiaAdditionalNotes} onChange={(e) => setDementiaAdditionalNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
             </div>
-          </CollapsibleSubsection>
-          <CollapsibleSubsection title="Diabetes" id="screening-diabetes">
+          </div>
+
+          {/* Diabetes - flat */}
+          <div id="screening-diabetes" className="pb-0">
+            <h4 className="text-sm font-semibold text-ink mb-3">Diabetes</h4>
             <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={diabetesHas} onChange={(e) => setDiabetesHas(e.target.checked)} className="rounded" /> Does the patient have diabetes?</label>
-              <div><label className={labelClass}>Diabetes Type</label><select value={diabetesType} onChange={(e) => setDiabetesType(e.target.value)} className={inputClass}><option value="">Select...</option><option value="type1">Type 1</option><option value="type2">Type 2</option><option value="gestational">Gestational</option><option value="prediabetes">Prediabetes</option></select></div>
-              <div><label className={labelClass}>Current Status</label><select value={diabetesStatus} onChange={(e) => setDiabetesStatus(e.target.value)} className={inputClass}><option value="">Select...</option><option value="controlled">Controlled</option><option value="uncontrolled">Uncontrolled</option><option value="md-care">Under MD care</option></select></div>
-              <div><label className={labelClass}>Onset</label><input type="text" value={diabetesOnset} onChange={(e) => setDiabetesOnset(e.target.value)} className={inputClass} placeholder="e.g. Last 5 years" /></div>
-              <div><label className={labelClass}>Medications</label><input type="text" value={diabetesMeds} onChange={(e) => setDiabetesMeds(e.target.value)} className={inputClass} placeholder="e.g. Insulin, Metformin" /></div>
+              <div>
+                <label className={labelClass}>Does the patient have diabetes?</label>
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2"><input type="radio" name="diabetesHas" checked={diabetesHas} onChange={() => setDiabetesHas(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="diabetesHas" checked={!diabetesHas} onChange={() => setDiabetesHas(false)} /> No</label>
+                </div>
+              </div>
+              <div><label className={labelClass}>Diabetes type?</label><select value={diabetesType} onChange={(e) => setDiabetesType(e.target.value)} className={inputClass}><option value="">Select...</option><option value="type1">Type 1</option><option value="type2">Type 2</option><option value="gestational">Gestational</option><option value="prediabetes">Prediabetes</option></select></div>
+              <div><label className={labelClass}>Current status?</label><select value={diabetesStatus} onChange={(e) => setDiabetesStatus(e.target.value)} className={inputClass}><option value="">Select...</option><option value="controlled">Controlled</option><option value="uncontrolled">Uncontrolled</option><option value="md-care">Under MD care</option></select></div>
+              <div><label className={labelClass}>Onset?</label><input type="text" value={diabetesOnset} onChange={(e) => setDiabetesOnset(e.target.value)} className={inputClass} placeholder="e.g., Last 5 years, Last 10 years, Childhood" /></div>
+              <div><label className={labelClass}>Medications?</label><input type="text" value={diabetesMeds} onChange={(e) => setDiabetesMeds(e.target.value)} className={inputClass} placeholder="e.g., Insulin, Metformin" /></div>
               <div><label className={labelClass}>Additional Notes</label><textarea value={diabetesAdditionalNotes} onChange={(e) => setDiabetesAdditionalNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
             </div>
-          </CollapsibleSubsection>
+          </div>
         </div>
       </section>
 
       {/* Medical History */}
       <section id="medical-history" className="scroll-mt-6 card p-6">
-        <SectionHeaderWithMic title="Medical History" />
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Medical History</h3>
         <div className="space-y-6">
           <CollapsibleSubsection title="Surgery History" id="mh-surgery">
             <DocumentListBlock
@@ -3299,7 +3229,7 @@ function InitialEvalView(props: {
               renderItem={(item) => (
                 <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
                   <input value={item.surgery || ''} onChange={(e) => updateInList(surgeryHistory, setSurgeryHistory, item.id, (x) => ({ ...x, surgery: e.target.value }))} className={inputClass} placeholder="e.g., knee surgery" />
-                  <input type="date" value={item.date || ''} onChange={(e) => updateInList(surgeryHistory, setSurgeryHistory, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                  <input type="text" value={item.date || ''} onChange={(e) => updateInList(surgeryHistory, setSurgeryHistory, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
                   <input value={item.outcome || ''} onChange={(e) => updateInList(surgeryHistory, setSurgeryHistory, item.id, (x) => ({ ...x, outcome: e.target.value }))} className={inputClass} placeholder="e.g., healed, completed" />
                   <input value={item.status || ''} onChange={(e) => updateInList(surgeryHistory, setSurgeryHistory, item.id, (x) => ({ ...x, status: e.target.value }))} className={inputClass} placeholder="e.g., discharged, under MD" />
                   <button type="button" onClick={() => removeFromList(surgeryHistory, setSurgeryHistory, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={16} /></button>
@@ -3364,17 +3294,16 @@ function InitialEvalView(props: {
           <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-2">
             Objective
             <Check size={18} className="text-success" aria-label="Complete" />
-            <Mic size={16} className="text-subtext" aria-label="Voice input" />
           </h3>
           <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse"><ChevronDown size={20} /></button>
         </div>
         <div className="mb-6">
-          <label className="flex items-center gap-2 text-sm font-medium text-ink mb-1">Observation (Posture, Gait, Palpation) <Mic size={14} className="text-subtext" /></label>
+          <label className="flex items-center gap-2 text-sm font-medium text-ink mb-1">Observation (Posture, Gait, Palpation)</label>
           <textarea value={observation} onChange={(e) => setObservation(e.target.value)} className={`${inputClass} h-20 resize-y`} placeholder="Describe posture, gait patterns, and palpation findings..." />
         </div>
-        <CollapsibleSubsection title="General" id="objective-general" defaultOpen={true} showMic>
+        <CollapsibleSubsection title="General" id="objective-general" defaultOpen={true}>
           <div className="space-y-6">
-            <CollapsibleSubsection title="AROM" id="objective-arom" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="AROM" id="objective-arom" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
               searchValue={aromSearch}
@@ -3406,7 +3335,7 @@ function InitialEvalView(props: {
               addBtnClass={addBtnClass}
             />
             </CollapsibleSubsection>
-            <CollapsibleSubsection title="PROM" id="objective-prom" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="PROM" id="objective-prom" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
               searchValue={promSearch}
@@ -3438,7 +3367,7 @@ function InitialEvalView(props: {
               addBtnClass={addBtnClass}
             />
             </CollapsibleSubsection>
-            <CollapsibleSubsection title="Girth" id="objective-girth" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Girth" id="objective-girth" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
               searchValue={girthSearch}
@@ -3470,9 +3399,9 @@ function InitialEvalView(props: {
             </CollapsibleSubsection>
           </div>
         </CollapsibleSubsection>
-        <CollapsibleSubsection title="Muscle Testing" id="objective-muscle" defaultOpen={true} showMic>
+        <CollapsibleSubsection title="Muscle Testing" id="objective-muscle" defaultOpen={true}>
           <div className="space-y-6">
-            <CollapsibleSubsection title="Muscle Testing" id="objective-muscle-test" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Muscle Testing" id="objective-muscle-test" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
               searchValue={muscleSearch}
@@ -3499,9 +3428,10 @@ function InitialEvalView(props: {
               addBtnClass={addBtnClass}
             />
             </CollapsibleSubsection>
-            <CollapsibleSubsection title="Special Tests" id="objective-special-tests" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Special Tests" id="objective-special-tests" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
+              searchValue={specialTestsSearch}
               onSearchChange={setSpecialTestsSearch}
               items={specialTestsEntries}
               onAdd={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ id: crypto.randomUUID(), testName: '', rightResult: '', leftResult: '', comments: '' }))}
@@ -3527,9 +3457,9 @@ function InitialEvalView(props: {
             </CollapsibleSubsection>
           </div>
         </CollapsibleSubsection>
-        <CollapsibleSubsection title="Neurological" id="objective-neurological" defaultOpen={true} showMic>
+        <CollapsibleSubsection title="Neurological" id="objective-neurological" defaultOpen={true}>
           <div className="space-y-6">
-            <CollapsibleSubsection title="Myotomes" id="objective-myotomes" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Myotomes" id="objective-myotomes" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
               searchValue={myotomesSearch}
@@ -3556,9 +3486,10 @@ function InitialEvalView(props: {
               addBtnClass={addBtnClass}
             />
             </CollapsibleSubsection>
-            <CollapsibleSubsection title="Dermatomes" id="objective-dermatomes" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Dermatomes" id="objective-dermatomes" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
+              searchValue={dermatomesSearch}
               onSearchChange={setDermatomesSearch}
               items={dermatomesEntries}
               onAdd={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ id: crypto.randomUUID(), dermatome: '', right: '', left: '', comments: '' }))}
@@ -3582,9 +3513,10 @@ function InitialEvalView(props: {
               addBtnClass={addBtnClass}
             />
             </CollapsibleSubsection>
-            <CollapsibleSubsection title="Reflexes" id="objective-reflexes" defaultOpen={true} showMic>
+            <CollapsibleSubsection title="Reflexes" id="objective-reflexes" defaultOpen={true}>
             <ObjectiveTableSubsection
               label=""
+              searchValue={reflexesSearch}
               onSearchChange={setReflexesSearch}
               items={reflexesEntries}
               onAdd={() => addToList(reflexesEntries, setReflexesEntries, () => ({ id: crypto.randomUUID(), reflexName: '', right: '', left: '', comments: '' }))}
@@ -3612,26 +3544,24 @@ function InitialEvalView(props: {
         </CollapsibleSubsection>
       </section>
       <section id="functional-testing" className="scroll-mt-6 card p-6">
-        <SectionHeaderWithMic title="Functional Testing (LEFS, DASH, Sit-Stand, etc.)" />
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Functional Testing (LEFS, DASH, Sit-Stand, etc.)</h3>
         <div className="space-y-4">
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-ink mb-1">
               Functional Assessment
-              <Mic size={14} className="text-subtext" aria-label="Voice input" />
             </label>
             <textarea value={functionalTesting} onChange={(e) => setFunctionalTesting(e.target.value)} className={`${inputClass} h-24 resize-none`} placeholder="Document functional assessment results and scores..." />
           </div>
           <div>
             <label className="flex items-center gap-2 text-sm font-medium text-ink mb-1">
               Current Functional Limitations
-              <Mic size={14} className="text-subtext" aria-label="Voice input" />
             </label>
             <textarea value={currentFunctionalLimitations} onChange={(e) => setCurrentFunctionalLimitations(e.target.value)} className={`${inputClass} h-24 resize-none`} placeholder="Document current functional limitations affecting daily activities..." />
           </div>
         </div>
       </section>
       <section id="treatments" className="scroll-mt-6 card p-6">
-        <SectionHeaderWithMic title="Treatments" />
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Treatments</h3>
         <p className="text-sm text-subtext mb-3">Document treatments performed during this session. Units are calculated as 1 unit per 15 minutes.</p>
         <div className="space-y-3">
           <button type="button" onClick={() => addToList(objectiveTreatments, setObjectiveTreatments, () => ({ id: crypto.randomUUID(), cptCode: '', description: '', units: 0, time: 0 }))} className={addBtnClass}>+ Add Treatment</button>
@@ -3666,7 +3596,6 @@ function InitialEvalView(props: {
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-semibold text-ink flex items-center gap-2">
               Goals
-              <Mic size={14} className="text-subtext" aria-label="Voice input" />
             </h4>
             <button type="button" className="px-3 py-1.5 text-sm font-medium text-primary border border-primary rounded-lg hover:bg-primary/5 flex items-center gap-1">
               Copy from Previous Note
@@ -3713,7 +3642,6 @@ function InitialEvalView(props: {
           <div>
             <label className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
               Problem List
-              <Mic size={14} className="text-subtext" aria-label="Voice input" />
             </label>
             <div className="flex gap-2 flex-wrap items-center mb-2">
               <div className="relative flex-1 min-w-[200px]">
@@ -3745,7 +3673,6 @@ function InitialEvalView(props: {
           <div>
             <label className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
               Assessment Entries
-              <Mic size={14} className="text-subtext" aria-label="Voice input" />
             </label>
             <div className="flex gap-2 flex-wrap items-center mb-2">
               <button type="button" onClick={() => addToList(assessmentEntries, setAssessmentEntries, () => ({ id: crypto.randomUUID(), text: '' }))} className={addBtnClass}>+ Add Items</button>
@@ -3790,7 +3717,6 @@ function InitialEvalView(props: {
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-2">
             Plan
-            <Mic size={16} className="text-subtext" aria-label="Voice input" />
           </h3>
           <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse">
             <ChevronDown size={20} />
@@ -4387,7 +4313,7 @@ function DailyNoteView({ patient, onBack, entryDate }: { patient: Patient; onBac
             <DocumentListBlock label="Short-Term Goals" emptyMessage="No goals added yet. Click 'Add Items' to start." items={shortTermGoals} onAdd={() => addToList(shortTermGoals, setShortTermGoals, () => ({ id: crypto.randomUUID(), goal: '', targetDate: '', status: '' }))} renderItem={(item) => (
               <div key={item.id} className="grid grid-cols-[1fr_140px_1fr_auto] gap-2 items-center">
                 <input value={item.goal} onChange={(e) => updateInList(shortTermGoals, setShortTermGoals, item.id, (x) => ({ ...x, goal: e.target.value }))} className={inputClass} placeholder="Goal" />
-                <input type="date" value={item.targetDate} onChange={(e) => updateInList(shortTermGoals, setShortTermGoals, item.id, (x) => ({ ...x, targetDate: e.target.value }))} className={inputClass} placeholder="Target Date" />
+                <input type="text" value={item.targetDate} onChange={(e) => updateInList(shortTermGoals, setShortTermGoals, item.id, (x) => ({ ...x, targetDate: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
                 <input value={item.status} onChange={(e) => updateInList(shortTermGoals, setShortTermGoals, item.id, (x) => ({ ...x, status: e.target.value }))} className={inputClass} placeholder="Status" />
                 <button type="button" onClick={() => removeFromList(shortTermGoals, setShortTermGoals, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
               </div>
@@ -4395,7 +4321,7 @@ function DailyNoteView({ patient, onBack, entryDate }: { patient: Patient; onBac
             <DocumentListBlock label="Long-Term Goals" emptyMessage="No goals added yet. Click 'Add Items' to start." items={longTermGoals} onAdd={() => addToList(longTermGoals, setLongTermGoals, () => ({ id: crypto.randomUUID(), goal: '', targetDate: '', status: '' }))} renderItem={(item) => (
               <div key={item.id} className="grid grid-cols-[1fr_140px_1fr_auto] gap-2 items-center">
                 <input value={item.goal} onChange={(e) => updateInList(longTermGoals, setLongTermGoals, item.id, (x) => ({ ...x, goal: e.target.value }))} className={inputClass} placeholder="Goal" />
-                <input type="date" value={item.targetDate} onChange={(e) => updateInList(longTermGoals, setLongTermGoals, item.id, (x) => ({ ...x, targetDate: e.target.value }))} className={inputClass} placeholder="Target Date" />
+                <input type="text" value={item.targetDate} onChange={(e) => updateInList(longTermGoals, setLongTermGoals, item.id, (x) => ({ ...x, targetDate: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
                 <input value={item.status} onChange={(e) => updateInList(longTermGoals, setLongTermGoals, item.id, (x) => ({ ...x, status: e.target.value }))} className={inputClass} placeholder="Status" />
                 <button type="button" onClick={() => removeFromList(longTermGoals, setLongTermGoals, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
               </div>
@@ -4477,16 +4403,6 @@ function DailyNoteView({ patient, onBack, entryDate }: { patient: Patient; onBac
   );
 }
 
-// Section header with optional microphone icon
-function SectionHeaderWithMic({ title, showMic = true }: { title: string; showMic?: boolean }) {
-  return (
-    <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4 flex items-center gap-2">
-      {title}
-      {showMic && <Mic size={16} className="text-subtext" aria-label="Voice input" />}
-    </h3>
-  );
-}
-
 // DocumentListBlock - grey block with empty state and action buttons (Pain History, Functional Status, Medical History style)
 function DocumentListBlock<T extends { id: string }>({
   label,
@@ -4513,10 +4429,7 @@ function DocumentListBlock<T extends { id: string }>({
 }) {
   return (
     <div className="space-y-2">
-      <label className="label-text flex items-center gap-2">
-        {label}
-        <Mic size={14} className="text-subtext" aria-label="Voice input" />
-      </label>
+      <label className="label-text">{label}</label>
       <div className="flex flex-wrap gap-2">
         {buttons.includes('add') && (
           <button type="button" onClick={onAdd} className={addBtnClass}>+ Add Items</button>
@@ -4525,7 +4438,7 @@ function DocumentListBlock<T extends { id: string }>({
           <button type="button" className="text-sm font-medium text-subtext hover:text-ink transition-colors">Customize Drop Downs</button>
         )}
         {buttons.includes('copy') && (
-          <button type="button" className="text-sm font-medium text-subtext hover:text-ink transition-colors">Copy To Column</button>
+          <button type="button" className="text-sm font-medium text-subtext hover:text-ink transition-colors">Copy to Column</button>
         )}
         {buttons.includes('goal') && (
           <button type="button" className="text-sm font-medium text-subtext hover:text-ink transition-colors">Create Goal</button>

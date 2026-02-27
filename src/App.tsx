@@ -32,7 +32,8 @@ import {
   Sparkles,
   Check,
   Settings2,
-  CopyPlus
+  CopyPlus,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -337,6 +338,7 @@ export default function App() {
   const [functionalScaleScore, setFunctionalScaleScore] = useState('');
   const [isPhrasesOpen, setIsPhrasesOpen] = useState(false);
   const [activeNavSection, setActiveNavSection] = useState<string>('current-condition');
+  const [soapSubpage, setSoapSubpage] = useState<'subjective' | 'objective' | 'billing'>('subjective');
 
   // Reset Initial Eval form when opening a different patient's Initial Eval
   useEffect(() => {
@@ -544,6 +546,7 @@ export default function App() {
   const handleOpenNote = (patient: Patient, type: 'Daily Note' | 'Initial Eval' | 'Re-eval' | 'Discharge') => {
     setSelectedPatient(patient);
     setNoteType(type);
+    setSoapSubpage('subjective');
     setCurrentView('soap');
   };
 
@@ -1042,6 +1045,8 @@ export default function App() {
                     setVitals={setVitals}
                     activeNavSection={activeNavSection}
                     setActiveNavSection={setActiveNavSection}
+                    soapSubpage={soapSubpage}
+                    setSoapSubpage={setSoapSubpage}
                     isPhrasesOpen={isPhrasesOpen}
                     setIsPhrasesOpen={setIsPhrasesOpen}
                     chiefComplaint={chiefComplaint}
@@ -2108,6 +2113,8 @@ function InitialEvalView(props: {
   setVitals: (v: { bloodPressure?: string; heartRate?: number; oxygenSaturation?: number; respiratoryRate?: number; temperature?: number; weight?: number; height?: number }) => void;
   activeNavSection: string;
   setActiveNavSection: (v: string) => void;
+  soapSubpage: 'subjective' | 'objective' | 'billing';
+  setSoapSubpage: (v: 'subjective' | 'objective' | 'billing') => void;
   isPhrasesOpen: boolean;
   setIsPhrasesOpen: (v: boolean) => void;
   chiefComplaint: string; setChiefComplaint: (v: string) => void;
@@ -2166,10 +2173,10 @@ function InitialEvalView(props: {
   onSaveDocument?: () => void;
   [key: string]: any;
 }) {
-  const { patient, onBack, entryDate, setEntryDate, timeIn, setTimeIn, timeOut, setTimeOut, vitals, setVitals, activeNavSection, setActiveNavSection, isPhrasesOpen, setIsPhrasesOpen, onAutoPopulateFromIntake, onSaveDocument } = props;
+  const { patient, onBack, entryDate, setEntryDate, timeIn, setTimeIn, timeOut, setTimeOut, vitals, setVitals, activeNavSection, setActiveNavSection, soapSubpage, setSoapSubpage, isPhrasesOpen, setIsPhrasesOpen, onAutoPopulateFromIntake, onSaveDocument } = props;
   const intakeFileInputRef = useRef<HTMLInputElement>(null);
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(['subjective', 'objective', 'assessment', 'plan']));
-  const [openNestedItems, setOpenNestedItems] = useState<Set<string>>(() => new Set(['screenings', 'medical-history']));
+  const [isSidebarVisible, setIsSidebarVisible] = useState(true);
   const [aromSearch, setAromSearch] = useState('');
   const [promSearch, setPromSearch] = useState('');
   const [girthSearch, setGirthSearch] = useState('');
@@ -2185,59 +2192,57 @@ function InitialEvalView(props: {
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const toggleNestedItem = (id: string) => setOpenNestedItems(prev => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+  const objectiveSectionIds = new Set(['observation', 'functional-testing', 'treatments', 'goals', 'assessment', 'plan']);
+  const billingSectionIds = new Set(['billing']);
   const scrollToSection = (id: string) => {
     setActiveNavSection(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (billingSectionIds.has(id)) {
+      setSoapSubpage('billing');
+      return;
+    }
+    if (objectiveSectionIds.has(id)) {
+      setSoapSubpage('objective');
+      return;
+    }
+    setSoapSubpage('subjective');
   };
-  type SidebarItem = { id: string; label: string; children?: { id: string; label: string }[] };
+
+  useEffect(() => {
+    if (!activeNavSection) return;
+    requestAnimationFrame(() => {
+      document.getElementById(activeNavSection)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, [soapSubpage, activeNavSection]);
+  type SidebarItem = { id: string; label: string; defaultChecked?: boolean };
   const sidebarGroups: { id: string; label: string; items: SidebarItem[] }[] = [
     { id: 'subjective', label: 'Subjective', items: [
       { id: 'current-condition', label: 'Current Condition' },
-      { id: 'panel-b', label: 'Current Functional Limitations' },
-      { id: 'panel-d', label: 'Panel D: Work Details' },
-      { id: 'panel-e', label: 'Panel E: Home/Social Context' },
-      { id: 'panel-f', label: 'Panel F: Patient Goals & Readiness' },
-      { id: 'panel-g', label: 'Panel G: Special Needs' },
-      { id: 'pain-history', label: 'Pain History' },
-      { id: 'functional-status', label: 'Functional Status' },
-      { id: 'screenings', label: 'Screenings', children: [
-        { id: 'screening-depression', label: 'Depression' },
-        { id: 'screening-social', label: 'Social Drivers of Health' },
-        { id: 'screening-elder', label: 'Elder Maltreatment' },
-        { id: 'screening-falls', label: 'Falls' },
-        { id: 'screening-bmi', label: 'BMI' },
-        { id: 'screening-urinary', label: 'Urinary Incontinence' },
-        { id: 'screening-dementia', label: 'Dementia Assessment' },
-        { id: 'screening-diabetes', label: 'Diabetes' },
-      ]},
-      { id: 'medical-history', label: 'Medical History', children: [
-        { id: 'mh-surgery', label: 'Surgery History' },
-        { id: 'mh-conditions', label: 'Medical Conditions' },
-        { id: 'mh-medications', label: 'Medication History' },
-      ]},
+      { id: 'screening-depression', label: 'Depression' },
+      { id: 'screening-social', label: 'Social Drivers of Health' },
+      { id: 'screening-elder', label: 'Elder Maltreatment' },
+      { id: 'screening-falls', label: 'Falls' },
+      { id: 'screening-bmi', label: 'BMI' },
+      { id: 'screening-urinary', label: 'Urinary Incontinence' },
+      { id: 'screening-dementia', label: 'Dementia Assessment & Support' },
+      { id: 'screening-diabetes', label: 'Diabetes' },
+      { id: 'pain-history', label: 'Pain History', defaultChecked: true },
+      { id: 'functional-status', label: 'Functional Status', defaultChecked: true },
+      { id: 'medical-history', label: 'Medical History', defaultChecked: true },
     ]},
     { id: 'objective', label: 'Objective', items: [
-      { id: 'observation', label: 'Objective' },
-      { id: 'objective-general', label: 'General' },
-      { id: 'objective-muscle', label: 'Muscle Testing' },
-      { id: 'objective-neurological', label: 'Neurological' },
-      { id: 'functional-testing', label: 'Functional Testing' },
-      { id: 'treatments', label: 'Treatments' },
-    ]},
-    { id: 'assessment', label: 'Assessment', items: [
-      { id: 'assessment', label: 'Assessment' },
+      { id: 'observation', label: 'Observation' },
       { id: 'goals', label: 'Goals' },
-    ]},
-    { id: 'plan', label: 'Plan of Care', items: [
+      { id: 'assessment', label: 'Assessment' },
       { id: 'plan', label: 'Plan' },
-      { id: 'billing', label: 'Billing' },
+    ]},
+    { id: 'billing', label: 'Billing', items: [
+      { id: 'billing', label: 'Charges' },
     ]},
   ];
+  const initialSidebarChecks = Object.fromEntries(
+    sidebarGroups.flatMap((group) => group.items.map((item) => [item.id, !!item.defaultChecked]))
+  ) as Record<string, boolean>;
+  const [sidebarChecks, setSidebarChecks] = useState<Record<string, boolean>>(() => initialSidebarChecks);
   const {
     chiefComplaint, setChiefComplaint,
     onsetDate, setOnsetDate,
@@ -2385,21 +2390,29 @@ function InitialEvalView(props: {
   const inputClass = 'input-field';
   const labelClass = 'label-text';
   const addBtnClass = 'inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80 transition-colors';
+  const hideInitialEvalContent = false;
 
   return (
     <div className="w-full">
-      <div className="flex items-end justify-between mb-8">
-        <div>
-          <button onClick={onBack} className="flex items-center gap-2 text-primary font-semibold hover:underline mb-2">
-            <ChevronLeft size={20} />
-            Back
-          </button>
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <h1 className="text-2xl font-bold">Initial Evaluation</h1>
-            <span className="text-lg font-semibold text-ink">{patient.name}</span>
+      <div className="flex items-start mb-8 gap-6">
+        <div className={isSidebarVisible ? 'min-w-0 w-[320px]' : 'w-0'} />
+        <div className={isSidebarVisible ? 'flex-1' : 'flex-1 mx-auto max-w-[900px]'}>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center mb-1">
+            <button
+              onClick={onBack}
+              className="flex items-center gap-2 text-primary font-semibold hover:underline justify-self-start"
+              style={isSidebarVisible ? { transform: 'translateX(140%)' } : { transform: 'translateX(-60%)' }}
+            >
+              <ChevronLeft size={18} />
+              Back
+            </button>
+            <div className="flex items-baseline gap-2 flex-wrap justify-center justify-self-center">
+              <h1 className="text-2xl font-bold">Initial Evaluation</h1>
+              <span className="text-lg font-semibold text-ink">{patient.name}</span>
+            </div>
+            <div />
           </div>
-          <p className="text-sm text-subtext mt-1">{format(entryDate, 'MMM d, yyyy')}</p>
-          <div className="flex flex-wrap items-center gap-4 mt-2 text-sm">
+          <div className="flex flex-wrap items-center gap-4 mt-2 text-sm justify-center">
             <span className="flex items-center gap-2">
               <span className="text-subtext">Date</span>
               <input type="date" value={format(entryDate, 'yyyy-MM-dd')} onChange={(e) => setEntryDate(new Date(e.target.value))} className={`${inputClass} w-36 h-9 py-1`} />
@@ -2426,60 +2439,73 @@ function InitialEvalView(props: {
         </div>
       </div>
       {/* Sidebar + Content */}
-      <div className="flex gap-8">
-        <aside className="w-[346px] shrink-0">
-          <div className="card p-4 sticky top-24">
-          <div className="px-3 space-y-1">
-            {sidebarGroups.map((g) => (
-              <div key={g.id}>
-                <button onClick={() => toggleGroup(g.id)} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-ink hover:bg-mist transition-colors">
-                  <ChevronDown size={16} className={`transition-transform ${openGroups.has(g.id) ? '' : '-rotate-90'}`} />
-                  {g.label}
-                </button>
-                {openGroups.has(g.id) && (
-                  <div className="pl-5 space-y-0.5 mb-2">
-                    {g.items.map((item) => (
-                      item.children ? (
-                        <div key={item.id}>
-                          <div className="flex items-center">
-                            <button onClick={() => toggleNestedItem(item.id)} className="shrink-0 p-1 -ml-1 rounded hover:bg-mist text-subtext">
-                              <ChevronDown size={14} className={`transition-transform ${openNestedItems.has(item.id) ? '' : '-rotate-90'}`} />
-                            </button>
-                            <button onClick={() => scrollToSection(item.id)} className={`flex-1 text-left px-2 py-2 rounded-xl text-sm font-medium transition-all ${activeNavSection === item.id ? 'bg-primary/10 text-primary' : 'text-subtext hover:bg-mist hover:text-ink'}`}>
+      <div className={`flex ${isSidebarVisible ? 'gap-8' : ''}`}>
+        {!isSidebarVisible && (
+          <div className="fixed left-0 top-24 h-[calc(100vh-6rem)] w-14 border-r border-border-base bg-white flex flex-col items-center py-4 z-20">
+            <button
+              type="button"
+              onClick={() => setIsSidebarVisible(true)}
+              className="w-9 h-9 flex items-center justify-center rounded-lg border border-border-base text-subtext hover:text-ink hover:bg-mist transition-colors"
+              aria-label="Show Navigation"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+        )}
+        <aside className={isSidebarVisible ? 'w-[346px] shrink-0' : 'w-0'}>
+          {isSidebarVisible ? (
+          <div
+            className="card p-4 fixed top-16 z-10"
+            style={{ width: '346px', left: '80px' }}
+          >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-subtext">Navigation</span>
+              </div>
+              <div className="px-3 space-y-1">
+                {sidebarGroups.map((g) => (
+                  <div key={g.id}>
+                    <button onClick={() => toggleGroup(g.id)} className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-ink hover:bg-mist transition-colors">
+                      <ChevronDown size={16} className={`transition-transform ${openGroups.has(g.id) ? '' : '-rotate-90'}`} />
+                      {g.label}
+                    </button>
+                    {openGroups.has(g.id) && (
+                      <div className="pl-6 space-y-2 mb-2">
+                        {g.items.map((item) => (
+                          <div key={item.id} className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={!!sidebarChecks[item.id]}
+                              onChange={(e) =>
+                                setSidebarChecks((prev) => ({ ...prev, [item.id]: e.target.checked }))
+                              }
+                              className="rounded border-border-base"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => scrollToSection(item.id)}
+                              className="text-left text-sm text-subtext hover:text-ink"
+                            >
                               {item.label}
                             </button>
                           </div>
-                          {openNestedItems.has(item.id) && (
-                            <div className="pl-6 space-y-0.5">
-                              {item.children.map((child) => (
-                                <button key={child.id} onClick={() => scrollToSection(child.id)} className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${activeNavSection === child.id ? 'bg-primary/10 text-primary' : 'text-subtext hover:bg-mist hover:text-ink'}`}>
-                                  {child.label}
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <button key={item.id} onClick={() => scrollToSection(item.id)} className={`w-full text-left px-3 py-2 rounded-xl text-sm font-medium transition-all ${activeNavSection === item.id ? 'bg-primary/10 text-primary' : 'text-subtext hover:bg-mist hover:text-ink'}`}>
-                          {item.label}
-                        </button>
-                      )
-                    ))}
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+                ))}
+            <div className="border-t border-border-base mt-2 pt-3">
+                  <button onClick={() => onSaveDocument?.()} className="w-full px-4 py-2.5 btn-primary">Save Document</button>
+                </div>
               </div>
-            ))}
-            <div className="border-t border-border-base mt-4 pt-4">
-              <button onClick={() => setIsPhrasesOpen(!isPhrasesOpen)} className="w-full text-left px-3 py-2 rounded-xl text-sm font-medium text-subtext hover:bg-mist hover:text-ink transition-colors">
-                Common Phrases
-              </button>
-              <button onClick={() => onSaveDocument?.()} className="w-full mt-3 px-4 py-2.5 btn-primary">Save Document</button>
             </div>
-          </div>
-        </div>
+          ) : null}
         </aside>
         <main className="flex-1 min-w-0">
           <div className="w-full max-w-none space-y-8">
+            {hideInitialEvalContent ? null : (
+              <>
+              {soapSubpage === 'subjective' && (
+                <>
       {/* Current Condition (tier1 only) */}
       <section id="current-condition" className="scroll-mt-6 card p-6">
         <div className="flex items-start justify-between gap-4 mb-4">
@@ -2632,7 +2658,10 @@ function InitialEvalView(props: {
                       <option value="Ultrasound">Ultrasound</option>
                       <option value="Other">Other</option>
                     </select>
-                    <input type="text" value={item.date} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                    <div className="relative">
+                      <input type="text" value={item.date} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                      <CalendarDays size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtext" />
+                    </div>
                     <textarea value={item.results} onChange={(e) => updateInList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id, (x) => ({ ...x, results: e.target.value }))} className={`${inputClass} h-16 resize-none`} placeholder="Enter results..." />
                     <button type="button" onClick={() => removeFromList(diagnosticImagingEntries, setDiagnosticImagingEntries, item.id)} className="p-2 text-error hover:bg-error/5 rounded-lg" aria-label="Remove">
                       <Trash2 size={16} />
@@ -2653,7 +2682,7 @@ function InitialEvalView(props: {
                 + Add Surgery
               </button>
             </div>
-            <p className="text-xs text-subtext italic">Auto-populated if patient answered \"Yes\" to surgery question in Step 3</p>
+            <p className="text-xs text-subtext italic">Auto-populated if patient answered &quot;Yes&quot; to surgery question in Step 3</p>
             {surgeryRelatedEntries.length === 0 ? (
               <div className="bg-mist/30 rounded-lg p-3 text-xs text-subtext text-center">
                 No related surgeries added yet
@@ -2669,7 +2698,10 @@ function InitialEvalView(props: {
                 {surgeryRelatedEntries.map((item) => (
                   <div key={item.id} className="grid grid-cols-[1fr_1fr_2fr_auto] gap-3 items-center">
                     <input value={item.type} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, type: e.target.value }))} className={inputClass} placeholder="e.g., Lumbar fusion" />
-                    <input type="text" value={item.date} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                    <div className="relative">
+                      <input type="text" value={item.date} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, date: e.target.value }))} className={inputClass} placeholder="mm/dd/yyyy" />
+                      <CalendarDays size={14} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtext" />
+                    </div>
                     <textarea value={item.outcome} onChange={(e) => updateInList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id, (x) => ({ ...x, outcome: e.target.value }))} className={`${inputClass} h-16 resize-none`} placeholder="Therapist fills in outcome..." />
                     <button type="button" onClick={() => removeFromList(surgeryRelatedEntries, setSurgeryRelatedEntries, item.id)} className="p-2 text-error hover:bg-error/5 rounded-lg" aria-label="Remove">
                       <Trash2 size={16} />
@@ -2791,199 +2823,259 @@ function InitialEvalView(props: {
             <div className="flex items-center gap-2 flex-wrap">
               <label className="flex items-center gap-2 cursor-pointer shrink-0">
                 <input type="checkbox" checked={!!limitationHousehold} onChange={(e) => setLimitationHousehold(e.target.checked ? (limitationHousehold || ' ') : '')} className="rounded" />
-                <span className="text-sm">Household chores (specify:</span>
+                <span className="text-sm">Household chores (specify: )</span>
               </label>
-              {!!limitationHousehold && <input type="text" value={limitationHousehold === ' ' ? '' : limitationHousehold} onChange={(e) => setLimitationHousehold(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
-              {!!limitationHousehold && <span className="text-sm">)</span>}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <label className="flex items-center gap-2 cursor-pointer shrink-0">
                 <input type="checkbox" checked={!!limitationWork} onChange={(e) => setLimitationWork(e.target.checked ? (limitationWork || ' ') : '')} className="rounded" />
-                <span className="text-sm">Work duties (specify:</span>
+                <span className="text-sm">Work duties (specify: )</span>
               </label>
-              {!!limitationWork && <input type="text" value={limitationWork === ' ' ? '' : limitationWork} onChange={(e) => setLimitationWork(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
-              {!!limitationWork && <span className="text-sm">)</span>}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <label className="flex items-center gap-2 cursor-pointer shrink-0">
                 <input type="checkbox" checked={!!limitationRecreational} onChange={(e) => setLimitationRecreational(e.target.checked ? (limitationRecreational || ' ') : '')} className="rounded" />
-                <span className="text-sm">Recreational activities (specify:</span>
+                <span className="text-sm">Recreational activities (specify: )</span>
               </label>
-              {!!limitationRecreational && <input type="text" value={limitationRecreational === ' ' ? '' : limitationRecreational} onChange={(e) => setLimitationRecreational(e.target.value || ' ')} className={`${inputClass} w-40`} placeholder="" />}
-              {!!limitationRecreational && <span className="text-sm">)</span>}
             </div>
-          </div>
-          <div>
-            <label className={labelClass}>Prior Level of Function (PLOF)</label>
-            <textarea value={plof} onChange={(e) => setPlof(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Function level before this injury/condition" />
           </div>
         </div>
       </section>
 
-      {/* Panel D: Work Details */}
+      {/* Work / Occupation Details */}
       <section id="panel-d" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel D: Work Details</h3>
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Work / Occupation Details</h3>
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className={labelClass}>Job Title</label>
+              <input type="text" value={occupation} onChange={(e) => setOccupation(e.target.value)} className={inputClass} placeholder="e.g., Construction worker" />
+              <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 5</p>
+            </div>
+            <div>
+              <label className={labelClass}>Work Status</label>
+              <div className="space-y-2 text-sm mt-1">
+                {['Currently working full duty', 'Working with limitations', 'On leave', 'Disabled', 'Not working'].map((opt) => (
+                  <label key={opt} className="flex items-center gap-2">
+                    <input type="radio" name="workStatus" checked={workStatus === opt} onChange={() => setWorkStatus(opt)} />
+                    {opt}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-6">
             <div>
               <label className={labelClass}>Hours per Day</label>
               <input type="text" value={hoursPerDay} onChange={(e) => setHoursPerDay(e.target.value)} className={inputClass} placeholder="8" />
             </div>
             <div>
               <label className={labelClass}>Last Date Worked</label>
-              <input type="text" value={lastDateWorked} onChange={(e) => setLastDateWorked(e.target.value)} className={inputClass} placeholder="MM/DD/YYYY" />
+              <select value={lastDateWorked} onChange={(e) => setLastDateWorked(e.target.value)} className={inputClass}>
+                <option value="">Select...</option>
+              </select>
+              <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 4</p>
             </div>
           </div>
           <div>
-            <label className={labelClass}>Primary Job Demands</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Sitting', 'Standing', 'Lifting', 'Walking', 'Carrying', 'Bending', 'Reaching', 'Computer use', 'Driving', 'Manual labor'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
+            <label className={labelClass}>Primary Job Demands (Multi-select)</label>
+            <div className="grid grid-cols-2 gap-2 mt-2">
+              {['Sitting', 'Walking', 'Carrying', 'Reaching', 'Driving', 'Standing', 'Lifting', 'Bending', 'Computer use', 'Manual labor'].map((opt) => (
+                <label key={opt} className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={primaryJobDemands?.includes(opt)} onChange={() => toggleInArray(primaryJobDemands || [], setPrimaryJobDemands, opt)} className="rounded" />
                   <span className="text-sm">{opt}</span>
                 </label>
               ))}
             </div>
           </div>
-          <div>
-            <label className={labelClass}>Weight Lifted Regularly</label>
-            <input type="text" value={weightLiftedRegularly} onChange={(e) => setWeightLiftedRegularly(e.target.value)} className={inputClass} placeholder="e.g. 50 lbs" />
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className={labelClass}>Weight Lifted Regularly</label>
+              <input type="text" value={weightLiftedRegularly} onChange={(e) => setWeightLiftedRegularly(e.target.value)} className={inputClass} placeholder="e.g., 50 lbs" />
+            </div>
+            <div />
+          </div>
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className={labelClass}>Current Work Modifications</label>
+              <textarea value={workModifications} onChange={(e) => setWorkModifications(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Describe current work modifications..." />
+            </div>
+            <div>
+              <label className={labelClass}>Return to Work Goal</label>
+              <textarea value={returnToWorkGoal} onChange={(e) => setReturnToWorkGoal(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="e.g., Full duty without restrictions" />
+            </div>
           </div>
           <div>
-            <label className={labelClass}>Current Work Modifications</label>
-            <textarea value={workModifications} onChange={(e) => setWorkModifications(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Describe current work modifications..." />
-          </div>
-          <div>
-            <label className={labelClass}>Return to Work Goal</label>
-            <input type="text" value={returnToWorkGoal} onChange={(e) => setReturnToWorkGoal(e.target.value)} className={inputClass} placeholder="e.g. Full duty without restrictions" />
-          </div>
-          <div>
-            <label className={labelClass}>Work Restrictions</label>
-            <input type="text" value={workRestrictions} onChange={(e) => setWorkRestrictions(e.target.value)} className={inputClass} placeholder="..." />
+            <label className={labelClass}>Work Restrictions from Physician</label>
+            <textarea value={workRestrictions} onChange={(e) => setWorkRestrictions(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Describe physician restrictions..." />
           </div>
         </div>
       </section>
 
-      {/* Panel E: Home/Social Context */}
+      {/* Living Situation / Home Environment */}
       <section id="panel-e" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel E: Home/Social Context</h3>
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Living Situation / Home Environment</h3>
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-6">
             <div>
-              <label className={labelClass}>Who does the patient live with?</label>
-              <input type="text" value={livingWith} onChange={(e) => setLivingWith(e.target.value)} className={inputClass} />
+              <label className={labelClass}>Lives With</label>
+              <select value={livingWith} onChange={(e) => setLivingWith(e.target.value)} className={inputClass}>
+                <option value="">Select...</option>
+                <option value="Alone">Alone</option>
+                <option value="Spouse">Spouse</option>
+                <option value="Family">Family</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
             <div>
               <label className={labelClass}>Home Type</label>
-              <input type="text" value={homeType} onChange={(e) => setHomeType(e.target.value)} className={inputClass} />
+              <select value={homeType} onChange={(e) => setHomeType(e.target.value)} className={inputClass}>
+                <option value="">Select...</option>
+                <option value="House">House</option>
+                <option value="Apartment">Apartment</option>
+                <option value="Condo">Condo</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-6">
             <div>
-              <label className={labelClass}>Stairs in Home</label>
-              <input type="text" value={stairsInHome} onChange={(e) => setStairsInHome(e.target.value)} className={inputClass} placeholder="How many" />
+              <label className={labelClass}>Number of Stairs in Home</label>
+              <input type="text" value={stairsInHome} onChange={(e) => setStairsInHome(e.target.value)} className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Bedroom Location</label>
-              <input type="text" value={bedroomLocation} onChange={(e) => setBedroomLocation(e.target.value)} className={inputClass} />
+              <select value={bedroomLocation} onChange={(e) => setBedroomLocation(e.target.value)} className={inputClass}>
+                <option value="">Select...</option>
+                <option value="First floor">First floor</option>
+                <option value="Second floor">Second floor</option>
+                <option value="Basement">Basement</option>
+                <option value="Other">Other</option>
+              </select>
             </div>
           </div>
-          <div>
-            <label className={labelClass}>Bathroom Location</label>
-            <input type="text" value={bathroomLocation} onChange={(e) => setBathroomLocation(e.target.value)} className={inputClass} />
-          </div>
-          <div>
-            <label className={labelClass}>Support System</label>
-            <input type="text" value={supportSystem} onChange={(e) => setSupportSystem(e.target.value)} className={inputClass} placeholder="e.g. Spouse assists with household chores" />
-          </div>
-          <div>
-            <label className={labelClass}>Assistive Devices at Home</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Walker', 'Cane', 'Grab bars', 'Shower chair', 'None'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={assistiveDevices?.includes(opt)} onChange={() => toggleInArray(assistiveDevices || [], setAssistiveDevices, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className={labelClass}>Bathroom Location</label>
+              <select value={bathroomLocation} onChange={(e) => setBathroomLocation(e.target.value)} className={inputClass}>
+                <option value="">Select...</option>
+                <option value="First floor">First floor</option>
+                <option value="Second floor">Second floor</option>
+                <option value="Basement">Basement</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Support System</label>
+              <textarea value={supportSystem} onChange={(e) => setSupportSystem(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="e.g., Spouse assists with household chores" />
             </div>
           </div>
-          <div>
-            <label className={labelClass}>Barriers to Therapy</label>
-            <div className="flex flex-wrap gap-2 mt-2">
-              {['Transportation', 'Childcare', 'Work schedule', 'Financial', 'None'].map((opt) => (
-                <label key={opt} className="flex items-center gap-2 px-3 py-2 bg-mist/50 rounded-lg cursor-pointer">
-                  <input type="checkbox" checked={barriersToTherapy?.includes(opt)} onChange={() => toggleInArray(barriersToTherapy || [], setBarriersToTherapy, opt)} className="rounded" />
-                  <span className="text-sm">{opt}</span>
-                </label>
-              ))}
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className={labelClass}>Assistive Devices at Home (Multi-select)</label>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {['Walker', 'Grab bars', 'None', 'Cane', 'Shower chair'].map((opt) => (
+                  <label key={opt} className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={assistiveDevices?.includes(opt)} onChange={() => toggleInArray(assistiveDevices || [], setAssistiveDevices, opt)} className="rounded" />
+                    <span className="text-sm">{opt}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={labelClass}>Barriers to Therapy (Multi-select)</label>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {['Transportation', 'Work schedule', 'None', 'Childcare', 'Financial'].map((opt) => (
+                  <label key={opt} className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={barriersToTherapy?.includes(opt)} onChange={() => toggleInArray(barriersToTherapy || [], setBarriersToTherapy, opt)} className="rounded" />
+                    <span className="text-sm">{opt}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Panel F: Patient Goals & Readiness */}
+      {/* Patient Goals & Expectations */}
       <section id="panel-f" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Panel F: Patient Goals & Readiness</h3>
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Patient Goals &amp; Expectations</h3>
         <div className="space-y-4">
           <div>
+            <label className={labelClass}>Short-term Goals (Patient's Words)</label>
+            <textarea value={patientShortTermGoals} onChange={(e) => setPatientShortTermGoals(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Patient's short-term goals..." />
+            <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 4</p>
+          </div>
+          <div>
+            <label className={labelClass}>Long-term Goals (Patient's Words)</label>
+            <textarea value={patientLongTermGoals} onChange={(e) => setPatientLongTermGoals(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="What do you want to be able to do again?" />
+            <p className="text-xs text-subtext italic mt-1">Auto-populated from intake Step 4</p>
+          </div>
+          <div>
             <label className={labelClass}>Timeline Expectations</label>
-            <input type="text" value={patientTimelineExpectations} onChange={(e) => setPatientTimelineExpectations(e.target.value)} className={inputClass} placeholder="e.g. Wants to be better in 6 weeks" />
+            <input type="text" value={patientTimelineExpectations} onChange={(e) => setPatientTimelineExpectations(e.target.value)} className={inputClass} placeholder="e.g., Wants to be better in 6 weeks" />
           </div>
           <div>
             <label className={labelClass}>Motivation Level (1-10)</label>
-            <input type="number" min={1} max={10} value={patientMotivationLevel} onChange={(e) => setPatientMotivationLevel(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass} />
+            <select value={patientMotivationLevel === '' ? '' : String(patientMotivationLevel)} onChange={(e) => setPatientMotivationLevel(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass}>
+              <option value="">Select...</option>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={String(n)}>{n}</option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className={labelClass}>Patient's Understanding (What do you think is causing this?)</label>
-            <textarea value={patientUnderstanding} onChange={(e) => setPatientUnderstanding(e.target.value)} className={`${inputClass} h-16 resize-none`} />
+            <label className={labelClass}>Patient's Understanding of Problem</label>
+            <textarea value={patientUnderstanding} onChange={(e) => setPatientUnderstanding(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="What do you think is causing this?" />
           </div>
           <div>
             <label className={labelClass}>Prior PT Experience</label>
-            <textarea value={priorPTExperience} onChange={(e) => setPriorPTExperience(e.target.value)} className={`${inputClass} h-16 resize-none`} />
+            <textarea value={priorPTExperience} onChange={(e) => setPriorPTExperience(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Describe prior PT experience if applicable..." />
+            <p className="text-xs text-subtext italic mt-1">Auto-populated if answered yes in intake Step 3</p>
           </div>
-          <div>
-            <label className={labelClass}>Fear-Avoidance Beliefs</label>
-            <select value={fearAvoidance} onChange={(e) => setFearAvoidance(e.target.value)} className={inputClass}>
-              <option value="">Select...</option>
-              <option value="high">High</option>
-              <option value="moderate">Moderate</option>
-              <option value="low">Low</option>
-            </select>
-          </div>
-          <div className="p-4 bg-mist/30 rounded-xl border border-border-base">
+          <div className="border-t border-border-base pt-4">
             <h4 className="text-xs font-bold uppercase tracking-wider text-primary mb-3">Mental Health Screening Results</h4>
             <div className="space-y-2 text-sm">
-              <p><span className="font-medium">Depression Screening (PHQ-2):</span> {[phq2Interest, phq2Hopeless].every(v => v !== '' && v !== undefined) ? `${(Number(phq2Interest) || 0) + (Number(phq2Hopeless) || 0)}/6` : '—'}{depressionScreeningResult ? ` - ${depressionScreeningResult === 'positive' ? 'Positive' : depressionScreeningResult === 'negative' ? 'Negative' : ''}` : ''}</p>
+              <p>Depression Screening (PHQ-2): {[phq2Interest, phq2Hopeless].every(v => v !== '' && v !== undefined) ? `${(Number(phq2Interest) || 0) + (Number(phq2Hopeless) || 0)}/6 - ${depressionScreeningResult ? (depressionScreeningResult === 'positive' ? 'Positive' : 'Negative') : 'Interpretation'}` : '[score]/6 - [interpretation]'}</p>
               <p className="text-xs text-subtext italic">Auto-populated from intake Step 4</p>
-              <p className="mt-2"><span className="font-medium">Fear-avoidance beliefs:</span> {fearAvoidance ? fearAvoidance.charAt(0).toUpperCase() + fearAvoidance.slice(1) : '—'}</p>
+              <p>Fear-avoidance beliefs: {fearAvoidance ? fearAvoidance.charAt(0).toUpperCase() + fearAvoidance.slice(1) : '[High/Moderate/Low]'}</p>
               <p className="text-xs text-subtext italic">Auto-populated from intake Step 4</p>
             </div>
             <button type="button" onClick={() => scrollToSection('screening-depression')} className="mt-3 px-3 py-1.5 text-sm font-medium border border-border-base rounded-lg hover:bg-mist transition-colors">
               View Details
             </button>
           </div>
+          <div className="border-t border-border-base pt-4">
+            <h4 className="text-sm font-semibold text-ink mb-2">Prior Level of Function (PLOF)</h4>
+            <label className={labelClass}>Describe patient's function level before this injury/condition</label>
+            <textarea value={plof} onChange={(e) => setPlof(e.target.value)} className={`${inputClass} h-20 resize-none`} placeholder="e.g., Patient was independent in all ADLs, worked full-time as office manager, exercised 3x/week, cared for grandchildren on weekends" />
+            <p className="text-xs text-subtext italic mt-1">Auto-populated from intake form</p>
+          </div>
         </div>
       </section>
 
-      {/* Panel G: Special Needs / Administrative Notes */}
+      {/* Special Needs / Administrative Notes */}
       <section id="panel-g" className="scroll-mt-6 card p-6">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-1">Special Needs / Administrative Notes</h3>
-        <p className="text-xs text-subtext italic mb-4">Auto-populated from intake Step 4 - &apos;Anything else we should know?&apos;</p>
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Special Needs / Administrative Notes</h3>
+        <div className="border border-border-base rounded-xl p-4 space-y-4">
+          <p className="text-xs text-subtext italic">Auto-populated from intake Step 4 - &quot;Anything else we should know?&quot;</p>
+          <div className="grid grid-cols-2 gap-3">
             <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsWorkLetter} onChange={(e) => setSpecialNeedsWorkLetter(e.target.checked)} className="rounded" /> Needs work/school letter</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsAssistiveDevice} onChange={(e) => setSpecialNeedsAssistiveDevice(e.target.checked)} className="rounded" /> Needs assistive device prescription (cane, wheelchair, etc.)</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsChildcare} onChange={(e) => setSpecialNeedsChildcare(e.target.checked)} className="rounded" /> Has childcare constraints</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsFinancial} onChange={(e) => setSpecialNeedsFinancial(e.target.checked)} className="rounded" /> Financial concerns</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={!!specialNeedsTimeSensitive} onChange={(e) => setSpecialNeedsTimeSensitive(e.target.checked ? 'yes' : '')} className="rounded" /> Time-sensitive (visit before specific date)</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsAssistiveDevice} onChange={(e) => setSpecialNeedsAssistiveDevice(e.target.checked)} className="rounded" /> Needs assistive device prescription (cane, wheelchair, etc.)</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsExerciseMods} onChange={(e) => setSpecialNeedsExerciseMods(e.target.checked)} className="rounded" /> Needs exercise modifications</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsChildcare} onChange={(e) => setSpecialNeedsChildcare(e.target.checked)} className="rounded" /> Has childcare constraints</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsTransportation} onChange={(e) => setSpecialNeedsTransportation(e.target.checked)} className="rounded" /> Transportation barriers</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsFinancial} onChange={(e) => setSpecialNeedsFinancial(e.target.checked)} className="rounded" /> Financial concerns</label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={specialNeedsLanguage} onChange={(e) => setSpecialNeedsLanguage(e.target.checked)} className="rounded" /> Language assistance needed:</label>
           </div>
-          <div><label className={labelClass}>Other:</label><input type="text" value={specialNeedsOther} onChange={(e) => setSpecialNeedsOther(e.target.value)} className={inputClass} placeholder="Specify other needs" /></div>
+          <div>
+            <label className={labelClass}>Other:</label>
+            <input type="text" value={specialNeedsOther} onChange={(e) => setSpecialNeedsOther(e.target.value)} className={inputClass} />
+          </div>
           <div>
             <label className={labelClass}>Therapist Notes</label>
-            <textarea value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} className={`${inputClass} h-20 resize-y`} placeholder="Additional administrative notes..." />
+            <textarea value={adminNotes} onChange={(e) => setAdminNotes(e.target.value)} className={`${inputClass} h-24 resize-y`} placeholder="Additional administrative notes..." />
           </div>
         </div>
       </section>
@@ -2992,225 +3084,401 @@ function InitialEvalView(props: {
       <section id="screenings" className="scroll-mt-6 card p-6">
         <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Screenings</h3>
         <div className="space-y-6">
-          {/* Depression - flat, Yes/No radios, no Tool Description, View Details link */}
-          <div id="screening-depression" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Depression</h4>
-            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
-            <div className="space-y-4">
+          <div id="screening-depression" className="border border-border-base rounded-xl p-4">
+            <div className="flex items-center justify-between mb-4">
+              <h4 className="text-sm font-semibold text-ink">Depression Screening</h4>
+            </div>
+            <div className="space-y-4 text-sm">
               <div>
-                <label className={labelClass}>Pre-existing bipolar disorder?</label>
-                <div className="flex gap-4">
+                <label className="block font-medium text-ink mb-2">Does the patient have a pre-existing diagnosis for bipolar disorder?</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="depressionBipolar" checked={depressionBipolar} onChange={() => setDepressionBipolar(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="depressionBipolar" checked={!depressionBipolar} onChange={() => setDepressionBipolar(false)} /> No</label>
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Was the patient screened for depression?</label>
-                <div className="flex gap-4">
+                <label className="block font-medium text-ink mb-2">Was this patient screened for depression? *</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="depressionScreened" checked={depressionScreened} onChange={() => setDepressionScreened(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="depressionScreened" checked={!depressionScreened} onChange={() => setDepressionScreened(false)} /> No</label>
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Over the last 2 weeks, how often bothered by little interest or pleasure in doing things?</label>
-                <select value={phq2Interest} onChange={(e) => setPhq2Interest(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="0">Not at all</option>
-                  <option value="1">Several days</option>
-                  <option value="2">More than half the days</option>
-                  <option value="3">Nearly every day</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Over the last 2 weeks, how often have you been bothered by little interest or pleasure in doing things?</label>
+                <div className="flex flex-wrap gap-6">
+                  {[0, 1, 2, 3].map((v) => (
+                    <label key={v} className="flex items-center gap-2">
+                      <input type="radio" name="phq2Interest" checked={Number(phq2Interest) === v} onChange={() => setPhq2Interest(v)} />
+                      {v === 0 ? 'Not at all' : v === 1 ? 'Several days' : v === 2 ? 'More than half the days' : 'Nearly every day'}
+                    </label>
+                  ))}
+                </div>
               </div>
               <div>
-                <label className={labelClass}>Over the last 2 weeks, how often bothered by feeling down, depressed, or hopeless?</label>
-                <select value={phq2Hopeless} onChange={(e) => setPhq2Hopeless(e.target.value === '' ? '' : parseInt(e.target.value, 10))} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="0">Not at all</option>
-                  <option value="1">Several days</option>
-                  <option value="2">More than half the days</option>
-                  <option value="3">Nearly every day</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Over the last 2 weeks, how often have you been bothered by feeling down, depressed, or hopeless?</label>
+                <div className="flex flex-wrap gap-6">
+                  {[0, 1, 2, 3].map((v) => (
+                    <label key={v} className="flex items-center gap-2">
+                      <input type="radio" name="phq2Hopeless" checked={Number(phq2Hopeless) === v} onChange={() => setPhq2Hopeless(v)} />
+                      {v === 0 ? 'Not at all' : v === 1 ? 'Several days' : v === 2 ? 'More than half the days' : 'Nearly every day'}
+                    </label>
+                  ))}
+                </div>
               </div>
               <div>
-                <label className={labelClass}>Screening Results</label>
-                <select value={depressionScreeningResult} onChange={(e) => setDepressionScreeningResult(e.target.value)} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="positive">Positive</option>
-                  <option value="negative">Negative</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Screening Results:</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionScreeningResult" checked={depressionScreeningResult === 'positive'} onChange={() => setDepressionScreeningResult('positive')} /> Positive</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="depressionScreeningResult" checked={depressionScreeningResult === 'negative'} onChange={() => setDepressionScreeningResult('negative')} /> Negative</label>
+                </div>
               </div>
-              <button type="button" onClick={() => scrollToSection('panel-f')} className="text-sm font-medium text-primary hover:underline">
-                View Details
-              </button>
+              <div>
+                <label className="block font-medium text-ink mb-2">Screening Tool Description or Reason for Patient Ineligibility:</label>
+                <textarea value={depressionScreeningToolDescription} onChange={(e) => setDepressionScreeningToolDescription(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
             </div>
           </div>
-
-          {/* Social Drivers - flat, remove Not Documented, Yes/No radios where needed */}
-          <div id="screening-social" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Social Drivers of Health</h4>
-            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
-            <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDrivers18Plus} onChange={(e) => setSocialDrivers18Plus(e.target.checked)} className="rounded" /> 18 years of age or greater?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversScreened} onChange={(e) => setSocialDriversScreened(e.target.checked)} className="rounded" /> Patient screened for food insecurity, housing instability, transportation needs, utility difficulties, interpersonal safety?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood1} onChange={(e) => setSocialDriversFood1(e.target.checked)} className="rounded" /> Within the past 12 months, worried that food would run out before having money to buy more?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversFood2} onChange={(e) => setSocialDriversFood2(e.target.checked)} className="rounded" /> Within the past 12 months, food bought didn&apos;t last and no money to get more?</label>
-              <div><label className={labelClass}>Current living situation – stable housing?</label><input type="text" value={socialDriversHousing} onChange={(e) => setSocialDriversHousing(e.target.value)} className={inputClass} placeholder="Stable / Unstable" /></div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversTransportation} onChange={(e) => setSocialDriversTransportation(e.target.checked)} className="rounded" /> In the past 12 months, has lack of transportation kept you from medical appointments, meetings, work, or daily needs?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversUtilities} onChange={(e) => setSocialDriversUtilities(e.target.checked)} className="rounded" /> In the past 12 months, has the electric, gas, oil, or water company threatened to shut off services?</label>
-              <div><label className={labelClass}>How often does anyone physically hurt you?</label><input type="text" value={socialDriversSafety} onChange={(e) => setSocialDriversSafety(e.target.value)} className={inputClass} placeholder="Never, Rarely, Sometimes, Often" /></div>
-              <div><label className={labelClass}>Screening Tool Used</label><input type="text" value={socialDriversScreeningToolUsed} onChange={(e) => setSocialDriversScreeningToolUsed(e.target.value)} className={inputClass} /></div>
+          <div id="screening-social" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Social Drivers of Health</h4>
+            <div className="space-y-4 text-sm">
+              <div className="flex flex-wrap gap-4">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={socialDrivers18Plus} onChange={(e) => setSocialDrivers18Plus(e.target.checked)} /> Patient is 18+ and able to answer</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={socialDriversNotDocumented} onChange={(e) => setSocialDriversNotDocumented(e.target.checked)} /> Not Documented</label>
+              </div>
               <div>
-                <label className={labelClass}>Results</label>
-                <select value={socialDriversResults} onChange={(e) => setSocialDriversResults(e.target.value)} className={inputClass}>
+                <label className="block font-medium text-ink mb-2">Was this patient screened for social drivers of health? *</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversScreened" checked={socialDriversScreened} onChange={() => setSocialDriversScreened(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversScreened" checked={!socialDriversScreened} onChange={() => setSocialDriversScreened(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Food insecurity (past 12 months)</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversFood1" checked={socialDriversFood1} onChange={() => setSocialDriversFood1(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversFood1" checked={!socialDriversFood1} onChange={() => setSocialDriversFood1(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Food didn't last (past 12 months)</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversFood2" checked={socialDriversFood2} onChange={() => setSocialDriversFood2(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversFood2" checked={!socialDriversFood2} onChange={() => setSocialDriversFood2(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Housing instability</label>
+                <select value={socialDriversHousing} onChange={(e) => setSocialDriversHousing(e.target.value)} className={inputClass}>
                   <option value="">Select...</option>
-                  <option value="positive">Positive</option>
-                  <option value="negative">Negative</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer-not">Prefer not to answer</option>
                 </select>
               </div>
-              <div><label className={labelClass}>Comments</label><textarea value={socialDriversComments} onChange={(e) => setSocialDriversComments(e.target.value)} className={`${inputClass} h-16 resize-none`} /></div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Transportation barriers</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversTransportation" checked={socialDriversTransportation} onChange={() => setSocialDriversTransportation(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversTransportation" checked={!socialDriversTransportation} onChange={() => setSocialDriversTransportation(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Utilities shutoff</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversUtilities" checked={socialDriversUtilities} onChange={() => setSocialDriversUtilities(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversUtilities" checked={!socialDriversUtilities} onChange={() => setSocialDriversUtilities(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Safety concerns</label>
+                <select value={socialDriversSafety} onChange={(e) => setSocialDriversSafety(e.target.value)} className={inputClass}>
+                  <option value="">Select...</option>
+                  <option value="no">No</option>
+                  <option value="yes">Yes</option>
+                  <option value="prefer-not">Prefer not to answer</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Screening Tool Used</label>
+                <input value={socialDriversScreeningToolUsed} onChange={(e) => setSocialDriversScreeningToolUsed(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Results</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversResults" checked={socialDriversResults === 'positive'} onChange={() => setSocialDriversResults('positive')} /> Positive</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="socialDriversResults" checked={socialDriversResults === 'negative'} onChange={() => setSocialDriversResults('negative')} /> Negative</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Comments</label>
+                <textarea value={socialDriversComments} onChange={(e) => setSocialDriversComments(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
             </div>
           </div>
-
-          {/* Elder Maltreatment - flat, Yes/No radios, remove Tool Description */}
-          <div id="screening-elder" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Elder Maltreatment</h4>
-            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
-            <div className="space-y-4">
+          <div id="screening-elder" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Elder Maltreatment</h4>
+            <div className="space-y-4 text-sm">
               <div>
-                <label className={labelClass}>Elder maltreatment screen performed?</label>
-                <div className="flex gap-4">
+                <label className="block font-medium text-ink mb-2">Elder Maltreatment Screen Performed? *</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentScreened" checked={elderMaltreatmentScreened} onChange={() => setElderMaltreatmentScreened(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentScreened" checked={!elderMaltreatmentScreened} onChange={() => setElderMaltreatmentScreened(false)} /> No</label>
                 </div>
               </div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ1} onChange={(e) => setElderMaltreatmentQ1(e.target.checked)} className="rounded" /> Has anyone close to you called you names or put you down?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ2} onChange={(e) => setElderMaltreatmentQ2(e.target.checked)} className="rounded" /> Has anyone forced you to do things you didn&apos;t want to do?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ3} onChange={(e) => setElderMaltreatmentQ3(e.target.checked)} className="rounded" /> Has anyone taken things that belong to you without your OK?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ4} onChange={(e) => setElderMaltreatmentQ4(e.target.checked)} className="rounded" /> Has anyone hit, slapped, kicked, or pushed you?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={elderMaltreatmentQ5} onChange={(e) => setElderMaltreatmentQ5(e.target.checked)} className="rounded" /> Has anyone prevented you from getting food, clothes, medication, glasses, hearing aids, medical care, or from being with people you wanted to be with?</label>
               <div>
-                <label className={labelClass}>Screening Results</label>
-                <select value={elderMaltreatmentScreeningResults} onChange={(e) => setElderMaltreatmentScreeningResults(e.target.value)} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="positive">Positive</option>
-                  <option value="negative">Negative</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Has anyone close to you called you names or put you down?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ1" checked={elderMaltreatmentQ1} onChange={() => setElderMaltreatmentQ1(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ1" checked={!elderMaltreatmentQ1} onChange={() => setElderMaltreatmentQ1(false)} /> No</label>
+                </div>
               </div>
               <div>
-                <label className={labelClass}>Follow-up plan documented?</label>
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-2"><input type="radio" name="elderFollowUp" checked={elderMaltreatmentFollowUpPlan === 'yes'} onChange={() => setElderMaltreatmentFollowUpPlan('yes')} /> Yes</label>
-                  <label className="flex items-center gap-2"><input type="radio" name="elderFollowUp" checked={elderMaltreatmentFollowUpPlan === 'no'} onChange={() => setElderMaltreatmentFollowUpPlan('no')} /> No</label>
+                <label className="block font-medium text-ink mb-2">Has anyone forced you to do things you didn't want to do?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ2" checked={elderMaltreatmentQ2} onChange={() => setElderMaltreatmentQ2(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ2" checked={!elderMaltreatmentQ2} onChange={() => setElderMaltreatmentQ2(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Has anyone taken things that belong to you without your OK?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ3" checked={elderMaltreatmentQ3} onChange={() => setElderMaltreatmentQ3(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ3" checked={!elderMaltreatmentQ3} onChange={() => setElderMaltreatmentQ3(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Has anyone hit, slapped, kicked, or pushed you?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ4" checked={elderMaltreatmentQ4} onChange={() => setElderMaltreatmentQ4(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ4" checked={!elderMaltreatmentQ4} onChange={() => setElderMaltreatmentQ4(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Has anyone prevented you from getting food, clothes, medication, glasses, hearing aids, or medical care, or from being with people you wanted to be with?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ5" checked={elderMaltreatmentQ5} onChange={() => setElderMaltreatmentQ5(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentQ5" checked={!elderMaltreatmentQ5} onChange={() => setElderMaltreatmentQ5(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Screening Results:</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentResults" checked={elderMaltreatmentScreeningResults === 'positive'} onChange={() => setElderMaltreatmentScreeningResults('positive')} /> Positive</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentResults" checked={elderMaltreatmentScreeningResults === 'negative'} onChange={() => setElderMaltreatmentScreeningResults('negative')} /> Negative</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Screening Tool Description or Reason for Patient Ineligibility</label>
+                <textarea value={elderMaltreatmentScreeningToolDescription} onChange={(e) => setElderMaltreatmentScreeningToolDescription(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Follow-Up Plan Documented?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentFollowUpPlan" checked={elderMaltreatmentFollowUpPlan === 'yes'} onChange={() => setElderMaltreatmentFollowUpPlan('yes')} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="elderMaltreatmentFollowUpPlan" checked={elderMaltreatmentFollowUpPlan === 'no'} onChange={() => setElderMaltreatmentFollowUpPlan('no')} /> No</label>
                 </div>
               </div>
             </div>
           </div>
-
-          {/* Falls - flat, simplified reasons list */}
-          <div id="screening-falls" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Falls</h4>
-            <div className="space-y-4">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsTwoOrMore} onChange={(e) => setFallsTwoOrMore(e.target.checked)} className="rounded" /> Two or more documented falls in the past year or any fall with injury in the past year?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsRiskAssessmentDone} onChange={(e) => setFallsRiskAssessmentDone(e.target.checked)} className="rounded" /> Falls risk assessment completed?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={fallsPOCDone} onChange={(e) => setFallsPOCDone(e.target.checked)} className="rounded" /> Falls risk plan of care completed?</label>
-              <div><label className={labelClass}>Assessment / POC additional notes</label><textarea value={fallsNotes} onChange={(e) => setFallsNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
+          <div id="screening-falls" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Falls</h4>
+            <div className="space-y-4 text-sm">
               <div>
-                <label className={labelClass}>Reasons for not completing risk assessment and/or plan of care</label>
-                <div className="grid grid-cols-2 gap-2 mt-2">
-                  {['Patient is not ambulatory', 'Immobile', 'Other'].map((opt) => (
-                    <label key={opt} className="flex items-center gap-2 cursor-pointer">
-                      <input type="checkbox" checked={fallsReasonsNotCompleted.includes(opt)} onChange={() => toggleInArray(fallsReasonsNotCompleted, setFallsReasonsNotCompleted, opt)} className="rounded" />
-                      <span className="text-sm">{opt}</span>
+                <label className="block font-medium text-ink mb-2">Has the patient had two or more documented falls in the past year or any fall with injury in the past year?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="fallsTwoOrMore" checked={fallsTwoOrMore} onChange={() => setFallsTwoOrMore(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="fallsTwoOrMore" checked={!fallsTwoOrMore} onChange={() => setFallsTwoOrMore(false)} /> No</label>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2"><input type="checkbox" checked={fallsRiskAssessmentDone} onChange={(e) => setFallsRiskAssessmentDone(e.target.checked)} /> Falls Risk Assessment Completed</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={fallsPOCDone} onChange={(e) => setFallsPOCDone(e.target.checked)} /> Falls Risk Plan of Care Completed</label>
+              </div>
+              <div>
+                <label className={labelClass}>Falls Assessment / POC Additional Notes</label>
+                <textarea value={fallsNotes} onChange={(e) => setFallsNotes(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Reasons For Not Completing a Risk Assessment and/or Plan of Care</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    'Patient is not ambulatory',
+                    'Immobile',
+                    'Wheelchair bound',
+                    'Independent in wheelchair',
+                    'Other',
+                    'Bed ridden',
+                    'Confined chair',
+                    'Dependent on helper pushing wheelchair',
+                    'Minimal help in wheelchair',
+                  ].map((reason) => (
+                    <label key={reason} className="flex items-center gap-2">
+                      <input type="checkbox" checked={fallsReasonsNotCompleted.includes(reason)} onChange={() => toggleInArray(fallsReasonsNotCompleted, setFallsReasonsNotCompleted, reason)} />
+                      {reason}
                     </label>
                   ))}
                 </div>
               </div>
             </div>
           </div>
-
-          {/* BMI - flat, no computed readout */}
-          <div id="screening-bmi" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">BMI</h4>
-            <p className="text-xs text-subtext italic mb-3">Auto-populated from intake Step 4</p>
-            <div className="grid grid-cols-2 gap-4">
-              <div><label className={labelClass}>Height (inches)</label><input type="number" value={bmiHeight} onChange={(e) => setBmiHeight(e.target.value)} className={inputClass} placeholder="e.g. 70" /></div>
-              <div><label className={labelClass}>Weight (pounds)</label><input type="number" value={bmiWeight} onChange={(e) => setBmiWeight(e.target.value)} className={inputClass} placeholder="e.g. 150" /></div>
-            </div>
-          </div>
-
-          {/* Urinary Incontinence - flat, remove Assessment Notes */}
-          <div id="screening-urinary" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Urinary Incontinence</h4>
+          <div id="screening-bmi" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">BMI</h4>
             <div className="space-y-4">
               <div>
-                <label className={labelClass}>Was the patient screened for urinary incontinence?</label>
-                <div className="flex gap-4">
+                <label className={labelClass}>Height (inches):</label>
+                <input value={bmiHeight} onChange={(e) => setBmiHeight(e.target.value)} className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Weight (pounds):</label>
+                <input value={bmiWeight} onChange={(e) => setBmiWeight(e.target.value)} className={inputClass} />
+              </div>
+            </div>
+          </div>
+          <div id="screening-urinary" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Urinary Incontinence</h4>
+            <div className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-ink mb-2">Was this patient screened for urinary incontinence?</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="urinaryScreened" checked={urinaryScreened} onChange={() => setUrinaryScreened(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="urinaryScreened" checked={!urinaryScreened} onChange={() => setUrinaryScreened(false)} /> No</label>
                 </div>
               </div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryLeak} onChange={(e) => setUrinaryLeak(e.target.checked)} className="rounded" /> Do you ever leak urine when you cough, sneeze, laugh, or exercise?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={urinaryUrge} onChange={(e) => setUrinaryUrge(e.target.checked)} className="rounded" /> Do you have a strong, sudden urge to urinate that is difficult to control?</label>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className={labelClass}>How many times do you urinate during the day?</label><input type="text" value={urinaryDayFrequency} onChange={(e) => setUrinaryDayFrequency(e.target.value)} className={inputClass} placeholder="e.g., 8-10 times" /></div>
-                <div><label className={labelClass}>How many times do you get up at night to urinate?</label><input type="text" value={urinaryNightFrequency} onChange={(e) => setUrinaryNightFrequency(e.target.value)} className={inputClass} placeholder="e.g., 2-3 times" /></div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Do you ever leak urine when you cough, sneeze, laugh, or exercise?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryLeak" checked={urinaryLeak} onChange={() => setUrinaryLeak(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryLeak" checked={!urinaryLeak} onChange={() => setUrinaryLeak(false)} /> No</label>
+                </div>
               </div>
               <div>
-                <label className={labelClass}>Screening Results</label>
-                <select value={urinaryScreeningResults} onChange={(e) => setUrinaryScreeningResults(e.target.value)} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="positive">Positive</option>
-                  <option value="negative">Negative</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Do you have a strong, sudden urge to urinate that is difficult to control?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryUrge" checked={urinaryUrge} onChange={() => setUrinaryUrge(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryUrge" checked={!urinaryUrge} onChange={() => setUrinaryUrge(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>How many times do you urinate during the day?</label>
+                <input value={urinaryDayFrequency} onChange={(e) => setUrinaryDayFrequency(e.target.value)} className={inputClass} placeholder="e.g., 8-10 times" />
+              </div>
+              <div>
+                <label className={labelClass}>How many times do you get up at night to urinate?</label>
+                <input value={urinaryNightFrequency} onChange={(e) => setUrinaryNightFrequency(e.target.value)} className={inputClass} placeholder="e.g., 2-3 times" />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Screening Results:</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryResults" checked={urinaryScreeningResults === 'positive'} onChange={() => setUrinaryScreeningResults('positive')} /> Positive</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="urinaryResults" checked={urinaryScreeningResults === 'negative'} onChange={() => setUrinaryScreeningResults('negative')} /> Negative</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Assessment Notes:</label>
+                <textarea value={urinaryAssessmentNotes} onChange={(e) => setUrinaryAssessmentNotes(e.target.value)} className={`${inputClass} h-20 resize-none`} />
               </div>
             </div>
           </div>
-
-          {/* Dementia Assessment - flat */}
-          <div id="screening-dementia" className="border-b border-border-base pb-6">
-            <h4 className="text-sm font-semibold text-ink mb-3">Dementia Assessment &amp; Support</h4>
-            <div className="space-y-4">
+          <div id="screening-dementia" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Dementia Assessment & Support</h4>
+            <div className="space-y-4 text-sm">
               <div>
-                <label className={labelClass}>Was the patient assessed for dementia?</label>
-                <div className="flex gap-4">
+                <label className="block font-medium text-ink mb-2">Was this patient assessed for dementia?</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="dementiaAssessed" checked={dementiaAssessed} onChange={() => setDementiaAssessed(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="dementiaAssessed" checked={!dementiaAssessed} onChange={() => setDementiaAssessed(false)} /> No</label>
                 </div>
               </div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaMemory} onChange={(e) => setDementiaMemory(e.target.checked)} className="rounded" /> Do you have trouble remembering things (appointments, recent events)?</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaWords} onChange={(e) => setDementiaWords(e.target.checked)} className="rounded" /> Do you have difficulty finding the right words when speaking?</label>
-              <div><label className={labelClass}>What is today&apos;s date?</label><input type="text" value={dementiaDate} onChange={(e) => setDementiaDate(e.target.value)} className={inputClass} /></div>
-              <div><label className={labelClass}>Where are we right now?</label><input type="text" value={dementiaLocation} onChange={(e) => setDementiaLocation(e.target.value)} className={inputClass} /></div>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={dementiaDailyTasks} onChange={(e) => setDementiaDailyTasks(e.target.checked)} className="rounded" /> Have you noticed changes in managing daily tasks (cooking, finances, medications)?</label>
               <div>
-                <label className={labelClass}>Assessment Results</label>
-                <select value={dementiaAssessmentResults} onChange={(e) => setDementiaAssessmentResults(e.target.value)} className={inputClass}>
-                  <option value="">Select...</option>
-                  <option value="positive">Positive</option>
-                  <option value="negative">Negative</option>
-                </select>
+                <label className="block font-medium text-ink mb-2">Do you have trouble remembering things, like appointments or recent events?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaMemory" checked={dementiaMemory} onChange={() => setDementiaMemory(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaMemory" checked={!dementiaMemory} onChange={() => setDementiaMemory(false)} /> No</label>
+                </div>
               </div>
-              <div><label className={labelClass}>Support Plan</label><textarea value={dementiaSupportPlan} onChange={(e) => setDementiaSupportPlan(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Support plan..." /></div>
-              <div><label className={labelClass}>Additional Notes</label><textarea value={dementiaAdditionalNotes} onChange={(e) => setDementiaAdditionalNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Do you have difficulty finding the right words when speaking?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaWords" checked={dementiaWords} onChange={() => setDementiaWords(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaWords" checked={!dementiaWords} onChange={() => setDementiaWords(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>What is today's date?</label>
+                <input value={dementiaDate} onChange={(e) => setDementiaDate(e.target.value)} className={inputClass} placeholder="Patient response" />
+              </div>
+              <div>
+                <label className={labelClass}>Where are we right now?</label>
+                <input value={dementiaLocation} onChange={(e) => setDementiaLocation(e.target.value)} className={inputClass} placeholder="Patient response" />
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Have you noticed any changes in your ability to manage daily tasks like cooking, managing finances, or taking medications?</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaDailyTasks" checked={dementiaDailyTasks} onChange={() => setDementiaDailyTasks(true)} /> Yes</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaDailyTasks" checked={!dementiaDailyTasks} onChange={() => setDementiaDailyTasks(false)} /> No</label>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Assessment Results:</label>
+                <div className="flex gap-6">
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaResults" checked={dementiaAssessmentResults === 'positive'} onChange={() => setDementiaAssessmentResults('positive')} /> Positive</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="dementiaResults" checked={dementiaAssessmentResults === 'negative'} onChange={() => setDementiaAssessmentResults('negative')} /> Negative</label>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Support Plan:</label>
+                <textarea value={dementiaSupportPlan} onChange={(e) => setDementiaSupportPlan(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
+              <div>
+                <label className={labelClass}>Additional Notes:</label>
+                <textarea value={dementiaAdditionalNotes} onChange={(e) => setDementiaAdditionalNotes(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
             </div>
           </div>
-
-          {/* Diabetes - flat */}
-          <div id="screening-diabetes" className="pb-0">
-            <h4 className="text-sm font-semibold text-ink mb-3">Diabetes</h4>
-            <div className="space-y-4">
+          <div id="screening-diabetes" className="border border-border-base rounded-xl p-4">
+            <h4 className="text-sm font-semibold text-ink mb-4">Diabetes</h4>
+            <div className="space-y-4 text-sm">
               <div>
-                <label className={labelClass}>Does the patient have diabetes?</label>
-                <div className="flex gap-4">
+                <label className="block font-medium text-ink mb-2">Does the patient have diabetes?</label>
+                <div className="flex gap-6">
                   <label className="flex items-center gap-2"><input type="radio" name="diabetesHas" checked={diabetesHas} onChange={() => setDiabetesHas(true)} /> Yes</label>
                   <label className="flex items-center gap-2"><input type="radio" name="diabetesHas" checked={!diabetesHas} onChange={() => setDiabetesHas(false)} /> No</label>
                 </div>
               </div>
-              <div><label className={labelClass}>Diabetes type?</label><select value={diabetesType} onChange={(e) => setDiabetesType(e.target.value)} className={inputClass}><option value="">Select...</option><option value="type1">Type 1</option><option value="type2">Type 2</option><option value="gestational">Gestational</option><option value="prediabetes">Prediabetes</option></select></div>
-              <div><label className={labelClass}>Current status?</label><select value={diabetesStatus} onChange={(e) => setDiabetesStatus(e.target.value)} className={inputClass}><option value="">Select...</option><option value="controlled">Controlled</option><option value="uncontrolled">Uncontrolled</option><option value="md-care">Under MD care</option></select></div>
-              <div><label className={labelClass}>Onset?</label><input type="text" value={diabetesOnset} onChange={(e) => setDiabetesOnset(e.target.value)} className={inputClass} placeholder="e.g., Last 5 years, Last 10 years, Childhood" /></div>
-              <div><label className={labelClass}>Medications?</label><input type="text" value={diabetesMeds} onChange={(e) => setDiabetesMeds(e.target.value)} className={inputClass} placeholder="e.g., Insulin, Metformin" /></div>
-              <div><label className={labelClass}>Additional Notes</label><textarea value={diabetesAdditionalNotes} onChange={(e) => setDiabetesAdditionalNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional notes..." /></div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Diabetes Type:</label>
+                <div className="flex flex-wrap gap-6">
+                  {['Type 1', 'Type 2', 'Gestational', 'Prediabetes'].map((type) => (
+                    <label key={type} className="flex items-center gap-2">
+                      <input type="radio" name="diabetesType" checked={diabetesType === type} onChange={() => setDiabetesType(type)} />
+                      {type}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-ink mb-2">Current Status:</label>
+                <div className="flex flex-wrap gap-6">
+                  {['Controlled', 'Uncontrolled', 'Under MD care'].map((status) => (
+                    <label key={status} className="flex items-center gap-2">
+                      <input type="radio" name="diabetesStatus" checked={diabetesStatus === status} onChange={() => setDiabetesStatus(status)} />
+                      {status}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Onset:</label>
+                <input value={diabetesOnset} onChange={(e) => setDiabetesOnset(e.target.value)} className={inputClass} placeholder="e.g., Last 5 years, Last 10 years, Childhood" />
+              </div>
+              <div>
+                <label className={labelClass}>Medications:</label>
+                <input value={diabetesMeds} onChange={(e) => setDiabetesMeds(e.target.value)} className={inputClass} placeholder="e.g., Insulin, Metformin" />
+              </div>
+              <div>
+                <label className={labelClass}>Additional Notes:</label>
+                <textarea value={diabetesAdditionalNotes} onChange={(e) => setDiabetesAdditionalNotes(e.target.value)} className={`${inputClass} h-20 resize-none`} />
+              </div>
             </div>
           </div>
         </div>
@@ -3288,260 +3556,274 @@ function InitialEvalView(props: {
         </div>
       </section>
 
-      {/* Objective */}
+                </>
+              )}
+              {soapSubpage === 'objective' && (
+                <>
+
+      {/* Observation */}
       <section id="observation" className="scroll-mt-6 card p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-2">
-            Objective
-            <Check size={18} className="text-success" aria-label="Complete" />
-          </h3>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Observation</h3>
           <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse"><ChevronDown size={20} /></button>
         </div>
         <div className="mb-6">
           <label className="flex items-center gap-2 text-sm font-medium text-ink mb-1">Observation (Posture, Gait, Palpation)</label>
           <textarea value={observation} onChange={(e) => setObservation(e.target.value)} className={`${inputClass} h-20 resize-y`} placeholder="Describe posture, gait patterns, and palpation findings..." />
         </div>
-        <CollapsibleSubsection title="General" id="objective-general" defaultOpen={true}>
-          <div className="space-y-6">
-            <CollapsibleSubsection title="AROM" id="objective-arom" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={aromSearch}
-              onSearchChange={setAromSearch}
-              items={aromEntries}
-              onAdd={() => addToList(aromEntries, setAromEntries, () => ({ id: crypto.randomUUID(), motion: '', right: '', rightGrossStrength: '', left: '', leftGrossStrength: '', units: '0' }))}
-              onRemove={(id) => removeFromList(aromEntries, setAromEntries, id)}
-              onDuplicate={(item) => addToList(aromEntries, setAromEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              comments={aromComments}
-              onCommentsChange={setAromComments}
-              commentsPlaceholder="Add comments for arom..."
-              emptyMessage="No arom entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Motion', 'Right', 'Right Gross Strength', 'Left', 'Left Gross Strength', 'Units', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid gap-2 items-center" style={{ gridTemplateColumns: '1fr 70px 1fr 1fr 70px 70px auto' }}>
-                  <input value={item.motion} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, motion: e.target.value }))} className={inputClass} placeholder="Select motion..." />
-                  <input type="number" value={item.right} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
-                  <select value={item.rightGrossStrength} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, rightGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <input type="number" value={item.left} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
-                  <select value={item.leftGrossStrength} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, leftGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <input type="number" value={item.units} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass} placeholder="0" />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(aromEntries, setAromEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(aromEntries, setAromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
+      </section>
+
+      {/* General */}
+      <section id="objective-general" className="scroll-mt-6 card p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-primary">General</h3>
+          <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse"><ChevronDown size={20} /></button>
+        </div>
+        <div className="space-y-6">
+          <CollapsibleSubsection title="AROM" id="objective-arom" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={aromSearch}
+            onSearchChange={setAromSearch}
+            items={aromEntries}
+            onAdd={() => addToList(aromEntries, setAromEntries, () => ({ id: crypto.randomUUID(), motion: '', right: '', rightGrossStrength: '', left: '', leftGrossStrength: '', units: '0' }))}
+            onRemove={(id) => removeFromList(aromEntries, setAromEntries, id)}
+            onDuplicate={(item) => addToList(aromEntries, setAromEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            comments={aromComments}
+            onCommentsChange={setAromComments}
+            commentsPlaceholder="Add comments for arom..."
+            emptyMessage="No arom entries yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Motion', 'Right', 'Right Gross Strength', 'Left', 'Left Gross Strength', 'Units', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid gap-2 items-center" style={{ gridTemplateColumns: '1fr 70px 1fr 1fr 70px 70px auto' }}>
+                <input value={item.motion} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, motion: e.target.value }))} className={inputClass} placeholder="Select motion..." />
+                <input type="number" value={item.right} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
+                <select value={item.rightGrossStrength} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, rightGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                <input type="number" value={item.left} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
+                <select value={item.leftGrossStrength} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, leftGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                <input type="number" value={item.units} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass} placeholder="0" />
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(aromEntries, setAromEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(aromEntries, setAromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-            <CollapsibleSubsection title="PROM" id="objective-prom" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={promSearch}
-              onSearchChange={setPromSearch}
-              items={promEntries}
-              onAdd={() => addToList(promEntries, setPromEntries, () => ({ id: crypto.randomUUID(), motion: '', right: '', rightGrossStrength: '', left: '', leftGrossStrength: '', units: '0' }))}
-              onRemove={(id) => removeFromList(promEntries, setPromEntries, id)}
-              onDuplicate={(item) => addToList(promEntries, setPromEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              comments={promComments}
-              onCommentsChange={setPromComments}
-              commentsPlaceholder="Add comments for prom..."
-              emptyMessage="No prom entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Motion', 'Right', 'Right Gross Strength', 'Left', 'Left Gross Strength', 'Units', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid gap-2 items-center" style={{ gridTemplateColumns: '1fr 70px 1fr 1fr 70px 70px auto' }}>
-                  <input value={item.motion} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, motion: e.target.value }))} className={inputClass} placeholder="Select motion..." />
-                  <input type="number" value={item.right} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
-                  <select value={item.rightGrossStrength} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, rightGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <input type="number" value={item.left} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
-                  <select value={item.leftGrossStrength} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, leftGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <input type="number" value={item.units} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass} placeholder="0" />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(promEntries, setPromEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(promEntries, setPromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+          <CollapsibleSubsection title="PROM" id="objective-prom" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={promSearch}
+            onSearchChange={setPromSearch}
+            items={promEntries}
+            onAdd={() => addToList(promEntries, setPromEntries, () => ({ id: crypto.randomUUID(), motion: '', right: '', rightGrossStrength: '', left: '', leftGrossStrength: '', units: '0' }))}
+            onRemove={(id) => removeFromList(promEntries, setPromEntries, id)}
+            onDuplicate={(item) => addToList(promEntries, setPromEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            comments={promComments}
+            onCommentsChange={setPromComments}
+            commentsPlaceholder="Add comments for prom..."
+            emptyMessage="No prom entries yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Motion', 'Right', 'Right Gross Strength', 'Left', 'Left Gross Strength', 'Units', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid gap-2 items-center" style={{ gridTemplateColumns: '1fr 70px 1fr 1fr 70px 70px auto' }}>
+                <input value={item.motion} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, motion: e.target.value }))} className={inputClass} placeholder="Select motion..." />
+                <input type="number" value={item.right} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
+                <select value={item.rightGrossStrength} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, rightGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                <input type="number" value={item.left} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
+                <select value={item.leftGrossStrength} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, leftGrossStrength: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                <input type="number" value={item.units} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass} placeholder="0" />
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(promEntries, setPromEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(promEntries, setPromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-            <CollapsibleSubsection title="Girth" id="objective-girth" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={girthSearch}
-              onSearchChange={setGirthSearch}
-              items={girthEntries}
-              onAdd={() => addToList(girthEntries, setGirthEntries, () => ({ id: crypto.randomUUID(), measurement: '', left: '', right: '', units: 'Inches' }))}
-              onRemove={(id) => removeFromList(girthEntries, setGirthEntries, id)}
-              onDuplicate={(item) => addToList(girthEntries, setGirthEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              comments={girthComments}
-              onCommentsChange={setGirthComments}
-              commentsPlaceholder="Add comments for girth..."
-              emptyMessage="No girth measurements added yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Measurement', 'Left', 'Right', 'Units', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_80px_80px_1fr_auto] gap-2 items-center">
-                  <input value={item.measurement} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, measurement: e.target.value }))} className={inputClass} placeholder="Select measurement..." />
-                  <input type="number" value={item.left} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
-                  <input type="number" value={item.right} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
-                  <select value={item.units} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass}><option value="Inches">Inches</option><option value="cm">cm</option></select>
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(girthEntries, setGirthEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(girthEntries, setGirthEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+          <CollapsibleSubsection title="Girth" id="objective-girth" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={girthSearch}
+            onSearchChange={setGirthSearch}
+            items={girthEntries}
+            onAdd={() => addToList(girthEntries, setGirthEntries, () => ({ id: crypto.randomUUID(), measurement: '', left: '', right: '', units: 'Inches' }))}
+            onRemove={(id) => removeFromList(girthEntries, setGirthEntries, id)}
+            onDuplicate={(item) => addToList(girthEntries, setGirthEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            comments={girthComments}
+            onCommentsChange={setGirthComments}
+            commentsPlaceholder="Add comments for girth..."
+            emptyMessage="No girth measurements added yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Measurement', 'Left', 'Right', 'Units', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid grid-cols-[1fr_80px_80px_1fr_auto] gap-2 items-center">
+                <input value={item.measurement} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, measurement: e.target.value }))} className={inputClass} placeholder="Select measurement..." />
+                <input type="number" value={item.left} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
+                <input type="number" value={item.right} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
+                <select value={item.units} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, units: e.target.value }))} className={inputClass}><option value="Inches">Inches</option><option value="cm">cm</option></select>
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(girthEntries, setGirthEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(girthEntries, setGirthEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-          </div>
-        </CollapsibleSubsection>
-        <CollapsibleSubsection title="Muscle Testing" id="objective-muscle" defaultOpen={true}>
-          <div className="space-y-6">
-            <CollapsibleSubsection title="Muscle Testing" id="objective-muscle-test" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={muscleSearch}
-              onSearchChange={setMuscleSearch}
-              items={muscleTestingEntries}
-              onAdd={() => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ id: crypto.randomUUID(), muscle: '', rightGrade: '', leftGrade: '', comments: '' }))}
-              onRemove={(id) => removeFromList(muscleTestingEntries, setMuscleTestingEntries, id)}
-              onDuplicate={(item) => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              emptyMessage="No muscle testing entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Muscle', 'Right Grade', 'Left Grade', 'Comments', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.muscle} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, muscle: e.target.value }))} className={inputClass} placeholder="Select muscle..." />
-                  <select value={item.rightGrade} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, rightGrade: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <select value={item.leftGrade} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, leftGrade: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
-                  <input value={item.comments} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(muscleTestingEntries, setMuscleTestingEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+          <CollapsibleSubsection title="Muscle Testing" id="objective-muscle" defaultOpen={true}>
+            <div className="space-y-6">
+              <CollapsibleSubsection title="Muscle Testing" id="objective-muscle-test" defaultOpen={true}>
+              <ObjectiveTableSubsection
+                label=""
+                searchValue={muscleSearch}
+                onSearchChange={setMuscleSearch}
+                items={muscleTestingEntries}
+                onAdd={() => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ id: crypto.randomUUID(), muscle: '', rightGrade: '', leftGrade: '', comments: '' }))}
+                onRemove={(id) => removeFromList(muscleTestingEntries, setMuscleTestingEntries, id)}
+                onDuplicate={(item) => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+                emptyMessage="No muscle testing entries yet. Click &quot;Add Items&quot; to add one."
+                headerRow={['Muscle', 'Right Grade', 'Left Grade', 'Comments', 'Actions']}
+                renderRow={(item) => (
+                  <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                    <input value={item.muscle} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, muscle: e.target.value }))} className={inputClass} placeholder="Select muscle..." />
+                    <select value={item.rightGrade} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, rightGrade: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                    <select value={item.leftGrade} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, leftGrade: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">0</option></select>
+                    <input value={item.comments} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
+                    <div className="flex gap-1">
+                      <button type="button" onClick={() => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                      <button type="button" onClick={() => removeFromList(muscleTestingEntries, setMuscleTestingEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
+                    </div>
                   </div>
-                </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-            <CollapsibleSubsection title="Special Tests" id="objective-special-tests" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={specialTestsSearch}
-              onSearchChange={setSpecialTestsSearch}
-              items={specialTestsEntries}
-              onAdd={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ id: crypto.randomUUID(), testName: '', rightResult: '', leftResult: '', comments: '' }))}
-              onRemove={(id) => removeFromList(specialTestsEntries, setSpecialTestsEntries, id)}
-              onDuplicate={(item) => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              emptyMessage="No special tests added yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Test Name', 'Right Result', 'Left Result', 'Comments', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.testName} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, testName: e.target.value }))} className={inputClass} placeholder="Select test..." />
-                  <select value={item.rightResult} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, rightResult: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="+/-">+/-</option></select>
-                  <select value={item.leftResult} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, leftResult: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="+/-">+/-</option></select>
-                  <input value={item.comments} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(specialTestsEntries, setSpecialTestsEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
+                )}
+                inputClass={inputClass}
+                addBtnClass={addBtnClass}
+              />
+              </CollapsibleSubsection>
+              <CollapsibleSubsection title="Special Tests" id="objective-special-tests" defaultOpen={true}>
+              <ObjectiveTableSubsection
+                label=""
+                searchValue={specialTestsSearch}
+                onSearchChange={setSpecialTestsSearch}
+                items={specialTestsEntries}
+                onAdd={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ id: crypto.randomUUID(), testName: '', rightResult: '', leftResult: '', comments: '' }))}
+                onRemove={(id) => removeFromList(specialTestsEntries, setSpecialTestsEntries, id)}
+                onDuplicate={(item) => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+                emptyMessage="No special tests added yet. Click &quot;Add Items&quot; to add one."
+                headerRow={['Test Name', 'Right Result', 'Left Result', 'Comments', 'Actions']}
+                renderRow={(item) => (
+                  <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                    <input value={item.testName} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, testName: e.target.value }))} className={inputClass} placeholder="Select test..." />
+                    <select value={item.rightResult} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, rightResult: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="+/-">+/-</option></select>
+                    <select value={item.leftResult} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, leftResult: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="+/-">+/-</option></select>
+                    <input value={item.comments} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
+                    <div className="flex gap-1">
+                      <button type="button" onClick={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                      <button type="button" onClick={() => removeFromList(specialTestsEntries, setSpecialTestsEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
+                    </div>
                   </div>
+                )}
+                inputClass={inputClass}
+                addBtnClass={addBtnClass}
+              />
+              </CollapsibleSubsection>
+            </div>
+          </CollapsibleSubsection>
+        </div>
+      </section>
+
+      {/* Neurological */}
+      <section id="objective-neurological" className="scroll-mt-6 card p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Neurological</h3>
+          <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse"><ChevronDown size={20} /></button>
+        </div>
+        <div className="space-y-6">
+          <CollapsibleSubsection title="Myotomes" id="objective-myotomes" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={myotomesSearch}
+            onSearchChange={setMyotomesSearch}
+            items={myotomesEntries}
+            onAdd={() => addToList(myotomesEntries, setMyotomesEntries, () => ({ id: crypto.randomUUID(), myotome: '', right: '', left: '', comments: '' }))}
+            onRemove={(id) => removeFromList(myotomesEntries, setMyotomesEntries, id)}
+            onDuplicate={(item) => addToList(myotomesEntries, setMyotomesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            emptyMessage="No myotome entries yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Myotome', 'Right', 'Left', 'Comments', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                <input value={item.myotome} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, myotome: e.target.value }))} className={inputClass} placeholder="Select myotome..." />
+                <select value={item.right} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
+                <select value={item.left} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
+                <input value={item.comments} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(myotomesEntries, setMyotomesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(myotomesEntries, setMyotomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-          </div>
-        </CollapsibleSubsection>
-        <CollapsibleSubsection title="Neurological" id="objective-neurological" defaultOpen={true}>
-          <div className="space-y-6">
-            <CollapsibleSubsection title="Myotomes" id="objective-myotomes" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={myotomesSearch}
-              onSearchChange={setMyotomesSearch}
-              items={myotomesEntries}
-              onAdd={() => addToList(myotomesEntries, setMyotomesEntries, () => ({ id: crypto.randomUUID(), myotome: '', right: '', left: '', comments: '' }))}
-              onRemove={(id) => removeFromList(myotomesEntries, setMyotomesEntries, id)}
-              onDuplicate={(item) => addToList(myotomesEntries, setMyotomesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              emptyMessage="No myotome entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Myotome', 'Right', 'Left', 'Comments', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.myotome} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, myotome: e.target.value }))} className={inputClass} placeholder="Select myotome..." />
-                  <select value={item.right} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
-                  <select value={item.left} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
-                  <input value={item.comments} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(myotomesEntries, setMyotomesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(myotomesEntries, setMyotomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+          <CollapsibleSubsection title="Dermatomes" id="objective-dermatomes" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={dermatomesSearch}
+            onSearchChange={setDermatomesSearch}
+            items={dermatomesEntries}
+            onAdd={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ id: crypto.randomUUID(), dermatome: '', right: '', left: '', comments: '' }))}
+            onRemove={(id) => removeFromList(dermatomesEntries, setDermatomesEntries, id)}
+            onDuplicate={(item) => addToList(dermatomesEntries, setDermatomesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            emptyMessage="No dermatome entries yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Dermatome', 'Right', 'Left', 'Comments', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                <input value={item.dermatome} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, dermatome: e.target.value }))} className={inputClass} placeholder="Select dermatome..." />
+                <select value={item.right} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
+                <select value={item.left} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
+                <input value={item.comments} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(dermatomesEntries, setDermatomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-            <CollapsibleSubsection title="Dermatomes" id="objective-dermatomes" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={dermatomesSearch}
-              onSearchChange={setDermatomesSearch}
-              items={dermatomesEntries}
-              onAdd={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ id: crypto.randomUUID(), dermatome: '', right: '', left: '', comments: '' }))}
-              onRemove={(id) => removeFromList(dermatomesEntries, setDermatomesEntries, id)}
-              onDuplicate={(item) => addToList(dermatomesEntries, setDermatomesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              emptyMessage="No dermatome entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Dermatome', 'Right', 'Left', 'Comments', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.dermatome} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, dermatome: e.target.value }))} className={inputClass} placeholder="Select dermatome..." />
-                  <select value={item.right} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
-                  <select value={item.left} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option></select>
-                  <input value={item.comments} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(dermatomesEntries, setDermatomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+          <CollapsibleSubsection title="Reflexes" id="objective-reflexes" defaultOpen={true}>
+          <ObjectiveTableSubsection
+            label=""
+            searchValue={reflexesSearch}
+            onSearchChange={setReflexesSearch}
+            items={reflexesEntries}
+            onAdd={() => addToList(reflexesEntries, setReflexesEntries, () => ({ id: crypto.randomUUID(), reflexName: '', right: '', left: '', comments: '' }))}
+            onRemove={(id) => removeFromList(reflexesEntries, setReflexesEntries, id)}
+            onDuplicate={(item) => addToList(reflexesEntries, setReflexesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
+            emptyMessage="No reflex entries yet. Click &quot;Add Items&quot; to add one."
+            headerRow={['Reflex Name', 'Right', 'Left', 'Comments', 'Actions']}
+            renderRow={(item) => (
+              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                <input value={item.reflexName} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, reflexName: e.target.value }))} className={inputClass} placeholder="Select reflex..." />
+                <select value={item.right} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="2+">2+</option><option value="1+">1+</option></select>
+                <select value={item.left} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="2+">2+</option><option value="1+">1+</option></select>
+                <input value={item.comments} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => addToList(reflexesEntries, setReflexesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
+                  <button type="button" onClick={() => removeFromList(reflexesEntries, setReflexesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
                 </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-            <CollapsibleSubsection title="Reflexes" id="objective-reflexes" defaultOpen={true}>
-            <ObjectiveTableSubsection
-              label=""
-              searchValue={reflexesSearch}
-              onSearchChange={setReflexesSearch}
-              items={reflexesEntries}
-              onAdd={() => addToList(reflexesEntries, setReflexesEntries, () => ({ id: crypto.randomUUID(), reflexName: '', right: '', left: '', comments: '' }))}
-              onRemove={(id) => removeFromList(reflexesEntries, setReflexesEntries, id)}
-              onDuplicate={(item) => addToList(reflexesEntries, setReflexesEntries, () => ({ ...item, id: crypto.randomUUID() }))}
-              emptyMessage="No reflex entries yet. Click &quot;Add Items&quot; to add one."
-              headerRow={['Reflex Name', 'Right', 'Left', 'Comments', 'Actions']}
-              renderRow={(item) => (
-                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                  <input value={item.reflexName} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, reflexName: e.target.value }))} className={inputClass} placeholder="Select reflex..." />
-                  <select value={item.right} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="2+">2+</option><option value="1+">1+</option></select>
-                  <select value={item.left} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass}><option value="">Select...</option><option value="+">+</option><option value="-">-</option><option value="2+">2+</option><option value="1+">1+</option></select>
-                  <input value={item.comments} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments..." />
-                  <div className="flex gap-1">
-                    <button type="button" onClick={() => addToList(reflexesEntries, setReflexesEntries, () => ({ ...item, id: crypto.randomUUID() }))} className="p-2 text-subtext hover:text-ink rounded-lg hover:bg-mist transition-colors" aria-label="Duplicate"><CopyPlus size={14} /></button>
-                    <button type="button" onClick={() => removeFromList(reflexesEntries, setReflexesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5 transition-colors" aria-label="Remove"><Trash2 size={14} /></button>
-                  </div>
-                </div>
-              )}
-              inputClass={inputClass}
-              addBtnClass={addBtnClass}
-            />
-            </CollapsibleSubsection>
-          </div>
-        </CollapsibleSubsection>
+              </div>
+            )}
+            inputClass={inputClass}
+            addBtnClass={addBtnClass}
+          />
+          </CollapsibleSubsection>
+        </div>
       </section>
       <section id="functional-testing" className="scroll-mt-6 card p-6">
         <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4">Functional Testing (LEFS, DASH, Sit-Stand, etc.)</h3>
@@ -3815,6 +4097,11 @@ function InitialEvalView(props: {
         </div>
       </section>
 
+                </>
+              )}
+              {soapSubpage === 'billing' && (
+                <>
+
       {/* Billing */}
       <section id="billing" className="scroll-mt-6 card p-6">
         <h3 className="text-sm font-bold uppercase tracking-wider text-primary mb-4 flex items-center gap-2">
@@ -3862,15 +4149,15 @@ function InitialEvalView(props: {
           </div>
         )}
       </section>
+              </>
+            )}
+            </>
+          )}
           </div>
         </main>
       </div>
       <div className="flex items-center justify-between mt-8 pt-6 border-t border-border-base">
         <button onClick={onBack} className="px-4 py-2 text-subtext hover:text-ink font-medium transition-colors">Cancel</button>
-        <label className="flex items-center gap-2 text-sm cursor-pointer text-subtext hover:text-ink transition-colors">
-          <input type="checkbox" checked={isPhrasesOpen} onChange={(e) => setIsPhrasesOpen(e.target.checked)} className="rounded border-border-base text-primary focus:ring-primary/20" />
-          Common Phrases
-        </label>
         <button className="btn-primary">Save Document</button>
       </div>
     </div>
@@ -3921,6 +4208,18 @@ function DailyNoteView({ patient, onBack, entryDate }: { patient: Patient; onBac
   const [dermatomesEntries, setDermatomesEntries] = useState<Array<{ id: string; level: string; side: string; sensation: string; comments: string }>>([]);
   const [reflexesEntries, setReflexesEntries] = useState<Array<{ id: string; reflex: string; side: string; grade: string; comments: string }>>([]);
   const [otherObjectiveFindings, setOtherObjectiveFindings] = useState('');
+  const [posture, setPosture] = useState('');
+  const [gaitPattern, setGaitPattern] = useState('');
+  const [additionalPostureNotes, setAdditionalPostureNotes] = useState('');
+  const [gaitObservations, setGaitObservations] = useState('');
+  const [palpationFindings, setPalpationFindings] = useState('');
+  const [assistiveDevice, setAssistiveDevice] = useState('');
+  const [leftRightSymmetry, setLeftRightSymmetry] = useState('');
+  const [romMeasurements, setRomMeasurements] = useState<Array<{ id: string; motion: string; right: string; left: string; previousRight: string; previousLeft: string; change: string }>>([]);
+  const [strengthTests, setStrengthTests] = useState<Array<{ id: string; muscleMovement: string; right: string; left: string; previousRight: string; previousLeft: string }>>([]);
+  const [functionalTests, setFunctionalTests] = useState<Array<{ id: string; testName: string; result: string; unit: string; previousResult: string; normative: string }>>([]);
+  const [dailyTreatments, setDailyTreatments] = useState<Array<{ id: string; cptCode: string; timeMinutes: string; detailedDescription: string; sets: string; reps: string; resistance: string; assistanceLevel: string }>>([]);
+  const [dailyPatientResponse, setDailyPatientResponse] = useState('');
 
   const [patientProgress, setPatientProgress] = useState('');
   const [problemsAddressed, setProblemsAddressed] = useState<Array<{ id: string; text: string }>>([]);
@@ -4092,118 +4391,204 @@ function DailyNoteView({ patient, onBack, entryDate }: { patient: Patient; onBac
         {/* Objective */}
         <section id="daily-objective" className="scroll-mt-6 card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-2">Objective<Check size={18} className="text-success" aria-label="Complete" /><Mic size={16} className="text-subtext" aria-label="Voice input" /></h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-primary">Objective</h3>
             <button type="button" className="p-1 text-subtext hover:text-ink" aria-label="Collapse"><ChevronDown size={20} /></button>
           </div>
           <div className="space-y-6">
-            <CollapsibleSubsection title="Observation" id="daily-observation" defaultOpen={true}>
-              <div>
-                <label className={labelClass}>Describe any observations (e.g., posture, gait, swelling, bruising, etc.)</label>
-                <div className="flex gap-2">
-                  <textarea value={observation} onChange={(e) => setObservation(e.target.value)} className={`${inputClass} h-20 resize-y flex-1`} placeholder="..." />
-                  <button type="button" className={copyBtnClass + ' shrink-0 h-fit'}>Copy from Previous</button>
+            <div className="border border-border-base rounded-xl p-4 space-y-4">
+              <h4 className="text-sm font-semibold text-ink">2A. Observation</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className={labelClass}>Posture</label>
+                  <select value={posture} onChange={(e) => setPosture(e.target.value)} className={inputClass}>
+                    <option value="">Select...</option>
+                    <option value="Neutral">Neutral</option>
+                    <option value="Kyphotic">Kyphotic</option>
+                    <option value="Lordotic">Lordotic</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Gait Pattern</label>
+                  <select value={gaitPattern} onChange={(e) => setGaitPattern(e.target.value)} className={inputClass}>
+                    <option value="">Select...</option>
+                    <option value="Normal">Normal</option>
+                    <option value="Antalgic">Antalgic</option>
+                    <option value="Trendelenburg">Trendelenburg</option>
+                    <option value="Other">Other</option>
+                  </select>
                 </div>
               </div>
-            </CollapsibleSubsection>
-            <div>
-              <label className={labelClass}>Palpation</label>
-              <textarea value={palpation} onChange={(e) => setPalpation(e.target.value)} className={`${inputClass} h-16 resize-none`} />
-            </div>
-            <div>
-              <label className={labelClass}>Vitals</label>
-              <div className="flex flex-wrap gap-3">
-                <input type="text" value={vitalsBp} onChange={(e) => setVitalsBp(e.target.value)} className={`${inputClass} w-28`} placeholder="BP (120/80 mmHg)" />
-                <input type="text" value={vitalsHr} onChange={(e) => setVitalsHr(e.target.value)} className={`${inputClass} w-20`} placeholder="HR (70 bpm)" />
-                <input type="text" value={vitalsRr} onChange={(e) => setVitalsRr(e.target.value)} className={`${inputClass} w-20`} placeholder="RR (16 bpm)" />
-                <input type="text" value={vitalsTemp} onChange={(e) => setVitalsTemp(e.target.value)} className={`${inputClass} w-20`} placeholder="Temp (98.6 F)" />
-                <input type="text" value={vitalsSpo2} onChange={(e) => setVitalsSpo2(e.target.value)} className={`${inputClass} w-20`} placeholder="SpO2 (98%)" />
+              <div>
+                <label className={labelClass}>Additional Posture Notes</label>
+                <textarea value={additionalPostureNotes} onChange={(e) => setAdditionalPostureNotes(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Additional posture observations..." />
+              </div>
+              <div>
+                <label className={labelClass}>Gait Observations</label>
+                <textarea value={gaitObservations} onChange={(e) => setGaitObservations(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Gait pattern observations..." />
+              </div>
+              <div>
+                <label className={labelClass}>Palpation Findings</label>
+                <textarea value={palpationFindings} onChange={(e) => setPalpationFindings(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Document tenderness, muscle tone, swelling..." />
+              </div>
+              <div>
+                <label className={labelClass}>Assistive Device</label>
+                <select value={assistiveDevice} onChange={(e) => setAssistiveDevice(e.target.value)} className={inputClass}>
+                  <option value="">Select...</option>
+                  <option value="None">None</option>
+                  <option value="Cane">Cane</option>
+                  <option value="Walker">Walker</option>
+                  <option value="Wheelchair">Wheelchair</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Left/Right Symmetry</label>
+                <textarea value={leftRightSymmetry} onChange={(e) => setLeftRightSymmetry(e.target.value)} className={`${inputClass} h-16 resize-none`} placeholder="Document symmetry observations..." />
               </div>
             </div>
-            <DocumentListBlock label="AROM (Active Range of Motion)" emptyMessage="No items added yet. Click 'Add Items' to start." items={aromEntries} onAdd={() => addToList(aromEntries, setAromEntries, () => ({ id: crypto.randomUUID(), joint: '', side: '', degrees: '', pain: '', quality: '', endFeel: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_70px_1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.joint} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, joint: e.target.value }))} className={inputClass} placeholder="Joint" />
-                <input value={item.side} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.degrees} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, degrees: e.target.value }))} className={inputClass} placeholder="Degrees" />
-                <input value={item.pain} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, pain: e.target.value }))} className={inputClass} placeholder="Pain" />
-                <input value={item.quality} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, quality: e.target.value }))} className={inputClass} placeholder="Quality" />
-                <input value={item.endFeel} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, endFeel: e.target.value }))} className={inputClass} placeholder="End Feel" />
-                <input value={item.comments} onChange={(e) => updateInList(aromEntries, setAromEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(aromEntries, setAromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+
+            <div className="border border-border-base rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-ink">2B. Range of Motion</h4>
+                <button type="button" onClick={() => addToList(romMeasurements, setRomMeasurements, () => ({ id: crypto.randomUUID(), motion: '', right: '', left: '', previousRight: '', previousLeft: '', change: '' }))} className={addBtnClass}>+ Add ROM Measurement</button>
               </div>
-            )} headerRow={['Joint', 'Side', 'Degrees', 'Pain', 'Quality', 'End Feel', 'Comments']} headerGridClass="grid-cols-[1fr_1fr_70px_1fr_1fr_1fr_1fr_auto]" buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="PROM (Passive Range of Motion)" emptyMessage="No items added yet. Click 'Add Items' to start." items={promEntries} onAdd={() => addToList(promEntries, setPromEntries, () => ({ id: crypto.randomUUID(), joint: '', side: '', degrees: '', pain: '', quality: '', endFeel: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_70px_1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.joint} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, joint: e.target.value }))} className={inputClass} placeholder="Joint" />
-                <input value={item.side} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.degrees} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, degrees: e.target.value }))} className={inputClass} placeholder="Degrees" />
-                <input value={item.pain} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, pain: e.target.value }))} className={inputClass} placeholder="Pain" />
-                <input value={item.quality} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, quality: e.target.value }))} className={inputClass} placeholder="Quality" />
-                <input value={item.endFeel} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, endFeel: e.target.value }))} className={inputClass} placeholder="End Feel" />
-                <input value={item.comments} onChange={(e) => updateInList(promEntries, setPromEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(promEntries, setPromEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-subtext uppercase tracking-wider">
+                <span>Motion</span>
+                <span>Right (degrees)</span>
+                <span>Left (degrees)</span>
+                <span>Previous R</span>
+                <span>Previous L</span>
+                <span>Change</span>
+                <span />
               </div>
-            )} headerRow={['Joint', 'Side', 'Degrees', 'Pain', 'Quality', 'End Feel', 'Comments']} headerGridClass="grid-cols-[1fr_1fr_70px_1fr_1fr_1fr_1fr_auto]" buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Girth Measurements" emptyMessage="No items added yet. Click 'Add Items' to start." items={girthEntries} onAdd={() => addToList(girthEntries, setGirthEntries, () => ({ id: crypto.randomUUID(), site: '', side: '', measurement: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.site} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, site: e.target.value }))} className={inputClass} placeholder="Site" />
-                <input value={item.side} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.measurement} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, measurement: e.target.value }))} className={inputClass} placeholder="Measurement (cm)" />
-                <input value={item.comments} onChange={(e) => updateInList(girthEntries, setGirthEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(girthEntries, setGirthEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              {romMeasurements.map((item) => (
+                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                  <input value={item.motion} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, motion: e.target.value }))} className={inputClass} placeholder="Motion" />
+                  <input value={item.right} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
+                  <input value={item.left} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
+                  <input value={item.previousRight} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, previousRight: e.target.value }))} className={inputClass} />
+                  <input value={item.previousLeft} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, previousLeft: e.target.value }))} className={inputClass} />
+                  <input value={item.change} onChange={(e) => updateInList(romMeasurements, setRomMeasurements, item.id, (x) => ({ ...x, change: e.target.value }))} className={inputClass} />
+                  <button type="button" onClick={() => removeFromList(romMeasurements, setRomMeasurements, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+                </div>
+              ))}
+              {romMeasurements.length === 0 && (
+                <p className="text-sm text-subtext">No ROM measurements added yet.</p>
+              )}
+            </div>
+
+            <div className="border border-border-base rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-ink">2C. Strength Testing</h4>
+                <button type="button" onClick={() => addToList(strengthTests, setStrengthTests, () => ({ id: crypto.randomUUID(), muscleMovement: '', right: '', left: '', previousRight: '', previousLeft: '' }))} className={addBtnClass}>+ Add Strength Test</button>
               </div>
-            )} headerRow={['Site', 'Side', 'Measurement (cm)', 'Comments']} buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Muscle Testing" emptyMessage="No items added yet. Click 'Add Items' to start." items={muscleTestingEntries} onAdd={() => addToList(muscleTestingEntries, setMuscleTestingEntries, () => ({ id: crypto.randomUUID(), muscle: '', side: '', grade: '', pain: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.muscle} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, muscle: e.target.value }))} className={inputClass} placeholder="Muscle" />
-                <input value={item.side} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.grade} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, grade: e.target.value }))} className={inputClass} placeholder="Grade (0-5)" />
-                <input value={item.pain} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, pain: e.target.value }))} className={inputClass} placeholder="Pain" />
-                <input value={item.comments} onChange={(e) => updateInList(muscleTestingEntries, setMuscleTestingEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(muscleTestingEntries, setMuscleTestingEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-subtext uppercase tracking-wider">
+                <span>Muscle/Movement</span>
+                <span>Right</span>
+                <span>Left</span>
+                <span>Previous R</span>
+                <span>Previous L</span>
+                <span />
               </div>
-            )} headerRow={['Muscle', 'Side', 'Grade (0-5)', 'Pain', 'Comments']} headerGridClass="grid-cols-[1fr_1fr_1fr_1fr_1fr_auto]" buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Special Tests" emptyMessage="No items added yet. Click 'Add Items' to start." items={specialTestsEntries} onAdd={() => addToList(specialTestsEntries, setSpecialTestsEntries, () => ({ id: crypto.randomUUID(), testName: '', side: '', result: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.testName} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, testName: e.target.value }))} className={inputClass} placeholder="Test Name" />
-                <input value={item.side} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.result} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, result: e.target.value }))} className={inputClass} placeholder="Result" />
-                <input value={item.comments} onChange={(e) => updateInList(specialTestsEntries, setSpecialTestsEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(specialTestsEntries, setSpecialTestsEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              {strengthTests.map((item) => (
+                <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                  <input value={item.muscleMovement} onChange={(e) => updateInList(strengthTests, setStrengthTests, item.id, (x) => ({ ...x, muscleMovement: e.target.value }))} className={inputClass} placeholder="Muscle/Movement" />
+                  <input value={item.right} onChange={(e) => updateInList(strengthTests, setStrengthTests, item.id, (x) => ({ ...x, right: e.target.value }))} className={inputClass} />
+                  <input value={item.left} onChange={(e) => updateInList(strengthTests, setStrengthTests, item.id, (x) => ({ ...x, left: e.target.value }))} className={inputClass} />
+                  <input value={item.previousRight} onChange={(e) => updateInList(strengthTests, setStrengthTests, item.id, (x) => ({ ...x, previousRight: e.target.value }))} className={inputClass} />
+                  <input value={item.previousLeft} onChange={(e) => updateInList(strengthTests, setStrengthTests, item.id, (x) => ({ ...x, previousLeft: e.target.value }))} className={inputClass} />
+                  <button type="button" onClick={() => removeFromList(strengthTests, setStrengthTests, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+                </div>
+              ))}
+              {strengthTests.length === 0 && (
+                <p className="text-sm text-subtext">No strength tests added yet.</p>
+              )}
+            </div>
+
+            <div className="border border-border-base rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-ink">2D. Functional Tests</h4>
+                <button type="button" onClick={() => addToList(functionalTests, setFunctionalTests, () => ({ id: crypto.randomUUID(), testName: '', result: '', unit: '', previousResult: '', normative: '' }))} className={addBtnClass}>+ Add Functional Test</button>
               </div>
-            )} headerRow={['Test Name', 'Side', 'Result', 'Comments']} buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Myotomes" emptyMessage="No items added yet. Click 'Add Items' to start." items={myotomesEntries} onAdd={() => addToList(myotomesEntries, setMyotomesEntries, () => ({ id: crypto.randomUUID(), level: '', side: '', strength: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.level} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, level: e.target.value }))} className={inputClass} placeholder="Level" />
-                <input value={item.side} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.strength} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, strength: e.target.value }))} className={inputClass} placeholder="Strength (0-5)" />
-                <input value={item.comments} onChange={(e) => updateInList(myotomesEntries, setMyotomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(myotomesEntries, setMyotomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 text-xs font-semibold text-subtext uppercase tracking-wider">
+                <span>Test Name</span>
+                <span>Result</span>
+                <span>Unit</span>
+                <span>Previous Result</span>
+                <span />
               </div>
-            )} headerRow={['Level', 'Side', 'Strength (0-5)', 'Comments']} buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Dermatomes" emptyMessage="No items added yet. Click 'Add Items' to start." items={dermatomesEntries} onAdd={() => addToList(dermatomesEntries, setDermatomesEntries, () => ({ id: crypto.randomUUID(), level: '', side: '', sensation: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.level} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, level: e.target.value }))} className={inputClass} placeholder="Level" />
-                <input value={item.side} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.sensation} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, sensation: e.target.value }))} className={inputClass} placeholder="Sensation (Normal/Diminished/Absent)" />
-                <input value={item.comments} onChange={(e) => updateInList(dermatomesEntries, setDermatomesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(dermatomesEntries, setDermatomesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              {functionalTests.map((item) => (
+                <div key={item.id} className="space-y-2">
+                  <div className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
+                    <input value={item.testName} onChange={(e) => updateInList(functionalTests, setFunctionalTests, item.id, (x) => ({ ...x, testName: e.target.value }))} className={inputClass} placeholder="Test Name" />
+                    <input value={item.result} onChange={(e) => updateInList(functionalTests, setFunctionalTests, item.id, (x) => ({ ...x, result: e.target.value }))} className={inputClass} />
+                    <input value={item.unit} onChange={(e) => updateInList(functionalTests, setFunctionalTests, item.id, (x) => ({ ...x, unit: e.target.value }))} className={inputClass} />
+                    <input value={item.previousResult} onChange={(e) => updateInList(functionalTests, setFunctionalTests, item.id, (x) => ({ ...x, previousResult: e.target.value }))} className={inputClass} />
+                    <button type="button" onClick={() => removeFromList(functionalTests, setFunctionalTests, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+                  </div>
+                  <input value={item.normative} onChange={(e) => updateInList(functionalTests, setFunctionalTests, item.id, (x) => ({ ...x, normative: e.target.value }))} className={inputClass} placeholder="Normative notes..." />
+                </div>
+              ))}
+              {functionalTests.length === 0 && (
+                <p className="text-sm text-subtext">No functional tests added yet.</p>
+              )}
+            </div>
+
+            <div className="border border-border-base rounded-xl p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold text-ink">2E. Treatments Performed</h4>
+                <button type="button" onClick={() => addToList(dailyTreatments, setDailyTreatments, () => ({ id: crypto.randomUUID(), cptCode: '', timeMinutes: '', detailedDescription: '', sets: '', reps: '', resistance: '', assistanceLevel: '' }))} className={addBtnClass}>+ Add Treatment</button>
               </div>
-            )} headerRow={['Level', 'Side', 'Sensation (Normal/Diminished/Absent)', 'Comments']} headerGridClass="grid-cols-[1fr_1fr_1fr_1fr_auto]" buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <DocumentListBlock label="Reflexes" emptyMessage="No items added yet. Click 'Add Items' to start." items={reflexesEntries} onAdd={() => addToList(reflexesEntries, setReflexesEntries, () => ({ id: crypto.randomUUID(), reflex: '', side: '', grade: '', comments: '' }))} renderItem={(item) => (
-              <div key={item.id} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-2 items-center">
-                <input value={item.reflex} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, reflex: e.target.value }))} className={inputClass} placeholder="Reflex" />
-                <input value={item.side} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, side: e.target.value }))} className={inputClass} placeholder="Side" />
-                <input value={item.grade} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, grade: e.target.value }))} className={inputClass} placeholder="Grade (0-4)" />
-                <input value={item.comments} onChange={(e) => updateInList(reflexesEntries, setReflexesEntries, item.id, (x) => ({ ...x, comments: e.target.value }))} className={inputClass} placeholder="Comments" />
-                <button type="button" onClick={() => removeFromList(reflexesEntries, setReflexesEntries, item.id)} className="p-2 text-subtext hover:text-error rounded-lg hover:bg-error/5" aria-label="Remove"><Trash2 size={14} /></button>
+              {dailyTreatments.map((item) => (
+                <div key={item.id} className="space-y-3 border border-border-base rounded-lg p-3">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className={labelClass}>CPT Code</label>
+                      <input value={item.cptCode} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, cptCode: e.target.value }))} className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Time (minutes)</label>
+                      <input value={item.timeMinutes} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, timeMinutes: e.target.value }))} className={inputClass} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelClass}>Detailed Description</label>
+                    <textarea value={item.detailedDescription} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, detailedDescription: e.target.value }))} className={`${inputClass} h-16 resize-none`} />
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                      <label className={labelClass}>Sets</label>
+                      <input value={item.sets} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, sets: e.target.value }))} className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Reps</label>
+                      <input value={item.reps} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, reps: e.target.value }))} className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Resistance</label>
+                      <input value={item.resistance} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, resistance: e.target.value }))} className={inputClass} />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Assistance Level</label>
+                      <input value={item.assistanceLevel} onChange={(e) => updateInList(dailyTreatments, setDailyTreatments, item.id, (x) => ({ ...x, assistanceLevel: e.target.value }))} className={inputClass} />
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => removeFromList(dailyTreatments, setDailyTreatments, item.id)} className="text-sm text-error hover:underline">Remove Treatment</button>
+                </div>
+              ))}
+              <div className="border border-border-base rounded-lg p-3 bg-mist/30 text-sm">
+                <div className="font-semibold mb-1">8-Minute Rule Calculator</div>
+                <div className="flex flex-wrap gap-6">
+                  <span>Total Time: {dailyTreatments.reduce((sum, t) => sum + (parseInt(t.timeMinutes, 10) || 0), 0)} min</span>
+                  <span>Units: {Math.floor(dailyTreatments.reduce((sum, t) => sum + (parseInt(t.timeMinutes, 10) || 0), 0) / 15)}</span>
+                </div>
               </div>
-            )} headerRow={['Reflex', 'Side', 'Grade (0-4)', 'Comments']} buttons={['add']} inputClass={inputClass} addBtnClass={addBtnClass} />
-            <div>
-              <label className={labelClass}>Other Objective Findings</label>
-              <div className="flex gap-2">
-                <textarea value={otherObjectiveFindings} onChange={(e) => setOtherObjectiveFindings(e.target.value)} className={`${inputClass} h-16 resize-none flex-1`} />
-                <button type="button" className={copyBtnClass + ' shrink-0 h-fit'}>Copy from Previous</button>
-              </div>
+            </div>
+
+            <div className="border border-border-base rounded-xl p-4 space-y-3">
+              <h4 className="text-sm font-semibold text-ink">2F. Patient Response to Treatment</h4>
+              <textarea value={dailyPatientResponse} onChange={(e) => setDailyPatientResponse(e.target.value)} className={`${inputClass} h-20 resize-none`} />
             </div>
           </div>
         </section>

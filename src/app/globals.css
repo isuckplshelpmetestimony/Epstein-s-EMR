@@ -1,0 +1,49 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #333F91;
+  --color-page-bg: #FFFFFC;
+  --color-mist: #F5F5F5;
+  --color-border-base: #EAE5E3;
+  --color-ink: #1F2933;
+  --color-subtext: #6B7280;
+  --color-success: #62BD2D;
+  --color-warning: #FF9E0B;
+  --color-error: #E1516C;
+  --color-discharge: #0D9488;
+
+  --radius-xl: 0.75rem;
+  --radius-lg: 0.5rem;
+  --radius-2xl: 1rem;
+
+  --shadow-indigo: 0 10px 15px -3px rgba(51, 63, 145, 0.1), 0 4px 6px -2px rgba(51, 63, 145, 0.05);
+  --shadow-doc-card: 0 1px 3px rgba(26, 25, 25, 0.04), 0 4px 12px rgba(26, 25, 25, 0.03);
+  --shadow-doc-card-hover: 0 2px 6px rgba(26, 25, 25, 0.06), 0 8px 24px rgba(26, 25, 25, 0.04);
+}
+
+@layer base {
+  body {
+    @apply bg-page-bg text-ink font-sans antialiased;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-border-base rounded-xl shadow-sm;
+  }
+
+  .btn-primary {
+    @apply bg-primary text-white px-6 py-2.5 rounded-2xl font-semibold shadow-indigo hover:opacity-90 transition-all active:scale-[0.98];
+  }
+
+  .input-field {
+    @apply w-full px-4 py-2 bg-white border border-border-base rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all;
+  }
+
+  .label-text {
+    @apply block text-sm font-medium text-subtext mb-1.5;
+  }
+}
